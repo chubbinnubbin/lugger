@@ -10,4 +10,4 @@
 - New look: add a skin block in `web/src/styles.css` (light, dark, and system-dark) and an entry in `SKINS` (`web/src/prefs.ts`).
 - Test in all three engines before a release: see `docs/operations.md` › Browser test.
 - Releases: update CHANGELOG.md, confirm with the user before tagging, end with install commands.
-- CI runs only on the Forgejo runner (`runs-on: vm130`). GitHub is a code mirror; Actions stays off there.
+- Two CI setups: `.forgejo/workflows` (self-hosted Forgejo runner, label vm130; Forgejo ignores .github when .forgejo exists) and `.github/workflows` (GitHub-hosted, public repo so free). A v* tag pushed to GitHub publishes the public release (binaries, GHCR image, SHA256SUMS).

@@ -35,15 +35,17 @@ Lugger expects a reverse proxy that signs people in and passes the username in a
 example uses Traefik with Authentik forward-auth; anything that sets a trusted header works.
 
 ```bash
-git clone https://github.com/chubbinnubbin/lugger && cd lugger
-make image                                  # builds lugger:<version> (Node + Go inside Docker)
+docker pull ghcr.io/chubbinnubbin/lugger:latest      # or build it: git clone … && make image
 mkdir -p /opt/stacks/lugger && cp deploy/compose.yaml deploy/install.sh /opt/stacks/lugger/
 cp deploy/.env.example /opt/stacks/lugger/.env && chmod 600 /opt/stacks/lugger/.env
-# edit .env: LUGGER_HOST, LUGGER_PROXY_SECRET (openssl rand -hex 32), LUGGER_ADMINS
+# edit .env: LUGGER_HOST, LUGGER_PROXY_SECRET (openssl rand -hex 32), LUGGER_ADMINS,
+# and LUGGER_IMAGE=ghcr.io/chubbinnubbin/lugger if you pulled from GHCR
 cd /opt/stacks/lugger && docker compose up -d
 ```
 
 Open the site, sign in, choose a passphrase, and save the recovery key it shows you.
+
+The CLI for your other computers is on the [releases page](https://github.com/chubbinnubbin/lugger/releases) (Linux, macOS, Windows).
 
 For local development: `make dev` serves it at http://127.0.0.1:8099 signed in as `dev`, no proxy needed.
 

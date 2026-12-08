@@ -1,0 +1,52 @@
+# Forgejo CI on a self-hosted runner (label vm130). GitHub runs .github/workflows/ci.yml instead.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: page, vet, test, scan
+    runs-on: vm130
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable   # newest patch: govulncheck fails on stdlib CVEs
+          check-latest: true
+          cache: false
+      - name: page (type check + build, embedded in the binary)
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm run build
+      - name: no inline scripts or handlers in the page
+        run: |
+          ! grep -nE '<script>|<script [^>]*>[^<]|\son[a-z]+=' web/index.html
+      - name: gofmt
+        run: test -z "$(gofmt -l cmd internal)" || (gofmt -l cmd internal && exit 1)
+      - name: go vet
+        run: go vet ./...
+      - name: tests (race detector)
+        run: CGO_ENABLED=1 go test -race -count=1 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: npm audit (runtime dependencies)
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+      - name: shell syntax
+        run: bash -n deploy/install.sh
+      - name: container image builds
+        run: docker build --build-arg VERSION=ci -t lugger:ci-${{ github.run_id }} . && docker rmi lugger:ci-${{ github.run_id }}

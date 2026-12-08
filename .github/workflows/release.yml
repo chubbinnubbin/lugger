@@ -1,53 +1,94 @@
-# Builds the container image when a v* tag is pushed and publishes it as a Forgejo release with
-# lugger-<tag>-image.tar.gz (docker save) and SHA256SUMS. Runs on our self-hosted runner.
-# Release notes are the tag's annotated message. GitHub holds the code only: no Actions or releases there.
+# On a v* tag: CLI/server binaries for Linux, macOS and Windows, a multi-arch image on GHCR,
+# an image tarball for offline installs, SHA256SUMS, and a GitHub release with the changelog section.
 name: Release
 
 on:
   push:
     tags: ['v*']
 
+permissions:
+  contents: write
+  packages: write
+
 jobs:
   release:
-    runs-on: vm130
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: build image
-        run: |
-          set -euo pipefail
-          ver="${GITHUB_REF_NAME#v}"
-          docker build \
-            --build-arg VERSION="$ver" --build-arg COMMIT="${GITHUB_SHA::7}" --build-arg BUILT="$(date -u +%Y-%m-%dT%H:%MZ)" \
-            -t "lugger:$ver" .
-          docker run --rm "lugger:$ver" version
-          docker save "lugger:$ver" | gzip -9 > "lugger-${GITHUB_REF_NAME}-image.tar.gz"
-          sha256sum "lugger-${GITHUB_REF_NAME}-image.tar.gz" > SHA256SUMS
-          cat SHA256SUMS
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          check-latest: true
 
-      - name: Create release and upload assets
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+      - name: page
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm run build
+
+      - name: test
+        run: go vet ./... && go test -count=1 ./...
+
+      - name: binaries
         run: |
           set -euo pipefail
-          image="lugger-${TAG}-image.tar.gz"
-          sha256sum -c SHA256SUMS
-          git fetch --force --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          body=""
-          if [ "$(git cat-file -t "refs/tags/${TAG}")" = "tag" ]; then
-            body="$(git for-each-ref "refs/tags/${TAG}" --format='%(contents:subject)%0a%0a%(contents:body)')"
-          fi
-          auth="Authorization: token ${TOKEN}"
-          if curl -fsS -o /dev/null -H "$auth" "${API}/releases/tags/${TAG}"; then
-            echo "A release for ${TAG} already exists; not touching it." >&2
-            exit 1
-          fi
-          payload="$(jq -n --arg tag "$TAG" --arg body "$body" \
-            '{tag_name: $tag, name: ("Lugger " + $tag), body: $body, draft: false, prerelease: ($tag | test("-"))}')"
-          id="$(curl -fsS -X POST -H "$auth" -H 'Content-Type: application/json' -d "$payload" "${API}/releases" | jq -r .id)"
-          for f in "$image" SHA256SUMS deploy/compose.yaml deploy/.env.example deploy/install.sh; do
-            curl -fsS -X POST -H "$auth" -F "attachment=@${f}" "${API}/releases/${id}/assets?name=$(basename "$f")" | jq -r '"uploaded \(.name) (\(.size) bytes)"'
+          tag="${GITHUB_REF_NAME}"; ver="${tag#v}"
+          mkdir -p dist
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${t%/*}"; arch="${t#*/}"; ext=""; [ "$os" = windows ] && ext=".exe"
+            out="lugger${ext}"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=${ver} -X main.commit=${GITHUB_SHA::7} -X main.built=$(date -u +%Y-%m-%dT%H:%MZ)" \
+              -o "$out" ./cmd/lugger
+            name="lugger-${tag}-${os}-${arch}"
+            if [ "$os" = windows ]; then zip -q "dist/${name}.zip" "$out" README.md LICENSE; else tar czf "dist/${name}.tar.gz" "$out" README.md LICENSE; fi
+            rm -f "$out"
           done
-          docker rmi "lugger:${TAG#v}" || true
+          tar czf "dist/lugger-${tag}-deploy.tar.gz" deploy README.md LICENSE
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: image (linux/amd64 + linux/arm64) to GHCR
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"; ver="${tag#v}"
+          img="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$ver" --build-arg COMMIT="${GITHUB_SHA::7}" --build-arg BUILT="$(date -u +%Y-%m-%dT%H:%MZ)" \
+            -t "$img:$ver" -t "$img:latest" --push .
+          # offline tarball (amd64) for hosts that can't pull from GHCR; install.sh loads it
+          docker pull --platform linux/amd64 "$img:$ver"
+          docker tag "$img:$ver" "lugger:$ver"
+          docker save "lugger:$ver" | gzip -9 > "dist/lugger-${tag}-image.tar.gz"
+
+      - name: checksums and notes
+        run: |
+          set -euo pipefail
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS && cd ..
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '$0 ~ "^## "v" " {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "### Install"
+            echo "- Image: \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:${ver}\` (linux/amd64, linux/arm64), or load \`lugger-${GITHUB_REF_NAME}-image.tar.gz\` with \`deploy/install.sh\`."
+            echo "- CLI (\`lugger api …\`): download the archive for your system below."
+            echo "- Setup: see the README and docs/operations.md."
+          } >> notes.md
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Lugger $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

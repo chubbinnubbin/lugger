@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 - 2026-12-08
+Public releases on GitHub.
+
+### New
+- Releases on GitHub: `lugger` binaries for Linux, macOS and Windows (amd64 and arm64; the same binary is the server and the `lugger api` CLI), a multi-arch image at `ghcr.io/chubbinnubbin/lugger`, an offline image tarball and SHA256SUMS.
+
+### Changed
+- The build file is now `Dockerfile` (was `Containerfile`), so `docker build .` just works. The image builds natively on the builder and cross-compiles for arm64.
+
 ## 0.2.0 - 2026-12-08
 Ferry is now **Lugger**. Profiles, API tokens and a CLI, plus storage limits you can change from the page.
 
