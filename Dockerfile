@@ -1,4 +1,4 @@
-# Lugger container image. Build: docker build -f Containerfile --build-arg VERSION=0.1.0 -t lugger:0.1.0 .
+# Lugger container image. Build: docker build --build-arg VERSION=0.2.0 -t lugger:0.2.0 .
 # 1) the page (Vite) → 2) one static Go binary with the page embedded → 3) a tiny non-root image.
 ARG GO_VERSION=1.27
 

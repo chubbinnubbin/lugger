@@ -18,6 +18,6 @@ dev: build
 	LUGGER_DEV_USER=dev LUGGER_LISTEN=127.0.0.1:8099 LUGGER_DATA_DIR=./dev-data ./bin/lugger
 
 image:
-	docker build -f Containerfile --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg BUILT=$(BUILT) -t lugger:$(VERSION) .
+	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg BUILT=$(BUILT) -t lugger:$(VERSION) .
 
 .PHONY: web build test dev image

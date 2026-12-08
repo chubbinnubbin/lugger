@@ -50,4 +50,4 @@ jobs:
       - name: shell syntax
         run: bash -n deploy/install.sh
       - name: container image builds
-        run: docker build -f Containerfile --build-arg VERSION=ci -t lugger:ci-${{ github.run_id }} . && docker rmi lugger:ci-${{ github.run_id }}
+        run: docker build --build-arg VERSION=ci -t lugger:ci-${{ github.run_id }} . && docker rmi lugger:ci-${{ github.run_id }}

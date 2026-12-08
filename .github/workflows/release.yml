@@ -17,7 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           ver="${GITHUB_REF_NAME#v}"
-          docker build -f Containerfile \
+          docker build \
             --build-arg VERSION="$ver" --build-arg COMMIT="${GITHUB_SHA::7}" --build-arg BUILT="$(date -u +%Y-%m-%dT%H:%MZ)" \
             -t "lugger:$ver" .
           docker run --rm "lugger:$ver" version
