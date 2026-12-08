@@ -1,0 +1,13 @@
+/bin/
+/lugger
+/lugger-*.tar
+/lugger-*.tar.gz
+/dist/
+*.test
+/internal/web/dist/*
+!/internal/web/dist/.keep
+web/node_modules/
+web/public/ld/
+web/public/ts/
+.env
+/dev-data/

@@ -1,0 +1,53 @@
+# Builds the container image when a v* tag is pushed and publishes it as a Forgejo release with
+# lugger-<tag>-image.tar.gz (docker save) and SHA256SUMS. Runs on our self-hosted runner.
+# Release notes are the tag's annotated message. GitHub holds the code only: no Actions or releases there.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  release:
+    runs-on: vm130
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: build image
+        run: |
+          set -euo pipefail
+          ver="${GITHUB_REF_NAME#v}"
+          docker build -f Containerfile \
+            --build-arg VERSION="$ver" --build-arg COMMIT="${GITHUB_SHA::7}" --build-arg BUILT="$(date -u +%Y-%m-%dT%H:%MZ)" \
+            -t "lugger:$ver" .
+          docker run --rm "lugger:$ver" version
+          docker save "lugger:$ver" | gzip -9 > "lugger-${GITHUB_REF_NAME}-image.tar.gz"
+          sha256sum "lugger-${GITHUB_REF_NAME}-image.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create release and upload assets
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          image="lugger-${TAG}-image.tar.gz"
+          sha256sum -c SHA256SUMS
+          git fetch --force --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          body=""
+          if [ "$(git cat-file -t "refs/tags/${TAG}")" = "tag" ]; then
+            body="$(git for-each-ref "refs/tags/${TAG}" --format='%(contents:subject)%0a%0a%(contents:body)')"
+          fi
+          auth="Authorization: token ${TOKEN}"
+          if curl -fsS -o /dev/null -H "$auth" "${API}/releases/tags/${TAG}"; then
+            echo "A release for ${TAG} already exists; not touching it." >&2
+            exit 1
+          fi
+          payload="$(jq -n --arg tag "$TAG" --arg body "$body" \
+            '{tag_name: $tag, name: ("Lugger " + $tag), body: $body, draft: false, prerelease: ($tag | test("-"))}')"
+          id="$(curl -fsS -X POST -H "$auth" -H 'Content-Type: application/json' -d "$payload" "${API}/releases" | jq -r .id)"
+          for f in "$image" SHA256SUMS deploy/compose.yaml deploy/.env.example deploy/install.sh; do
+            curl -fsS -X POST -H "$auth" -F "attachment=@${f}" "${API}/releases/${id}/assets?name=$(basename "$f")" | jq -r '"uploaded \(.name) (\(.size) bytes)"'
+          done
+          docker rmi "lugger:${TAG#v}" || true

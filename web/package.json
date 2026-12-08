@@ -1,0 +1,32 @@
+{
+  "name": "lugger-web",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "assets": "node copy-assets.mjs",
+    "build": "node copy-assets.mjs && vite build",
+    "check": "tsc --noEmit",
+    "dev": "node copy-assets.mjs && vite"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "devDependencies": {
+    "@types/dompurify": "^3.0.5",
+    "@types/js-yaml": "^4.0.9",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  },
+  "dependencies": {
+    "@vscode/vscode-languagedetection": "^1.0.23",
+    "dompurify": "^3.5.1",
+    "js-yaml": "^5.5.1",
+    "marked": "^18.4.1",
+    "monaco-editor": "^0.58.0",
+    "tree-sitter-wasms": "^0.1.13",
+    "web-tree-sitter": "^0.20.8"
+  },
+  "private": true,
+  "overrides": {
+    "dompurify": "$dompurify"
+  }
+}

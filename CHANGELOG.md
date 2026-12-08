@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.2.0 - 2026-12-08
+Ferry is now **Lugger**. Profiles, API tokens and a CLI, plus storage limits you can change from the page.
+
+### Changed
+- Renamed to Lugger: binary and image `lugger`, settings `LUGGER_*`, proxy header `X-Lugger-Proxy-Secret`, tokens start `lgt_`. An existing `ferry.db` (and its backups) is renamed on first start; encrypted data, remembered computers and browser settings carry over untouched.
+
+### New
+- API tokens (Settings › API tokens): create, edit (name, read or read+write, sections, expiry), rotate, revoke. Each token carries its own wrapped copy of the vault key, so scripts get full end-to-end encryption and the server still can't decrypt anything.
+- `lugger api` CLI in the same binary: whoami, ls, cat, get, clip (text or image), code, note, upload, edit, pin, rm, watch. `internal/client` for Go programs. See docs/api.md.
+- Profiles: name and email from SSO, an avatar in the sidebar, and your look (skin, mode, accent, editor settings) follows you to every computer.
+- Settings › Storage (admins): largest file, default storage per person, personal allowances, a total cap and clipboard retention, applied at once without a restart; remove a person and their data.
+- Files shows your usage and refuses uploads that won't fit before encrypting anything.
+
+### Security
+- Bearer-token requests skip SSO at the proxy but are checked by Lugger: hashed auth value, expiry, sections, read/write, per-IP limit on failures. Tokens can't reach the vault, other tokens, settings or the page. Resetting a vault revokes its tokens.
+- Monaco's bundled DOMPurify pinned to 3.5.1.
+
+## 0.1.0 - 2026-12-08
+First release (as Ferry): clipboard, code, notes and files between computers, end-to-end encrypted.
+
+### New
+- Clipboard: paste text or screenshots anywhere, live on every signed-in computer, copy back in one click (images too, Safari and Firefox included), pin, clear.
+- Code: Monaco editor, language from the file name or auto-detected, syntax errors for 15+ languages, Problems panel, plugins (Transform menu, right-click, Ctrl+Shift+P), autosave with conflict handling between computers.
+- Plugins: YAML↔JSON, CSV↔JSON, format/minify/sort JSON, format XML/YAML, Base64, URL, HTML escape, JWT decode, SHA-256/SHA-1, timestamps↔dates, line tools, case tools.
+- Notes: notepad with Markdown preview, autosave.
+- Files: encrypted chunked upload and download, progress, up to 10 GiB each.
+- Home dashboard and Pastefy-style quick paste.
+- Looks: Sightline, Midnight, Paper, Terminal, Nord; light, dark or match system; 7 accents; editor themes.
+- Security: AES-256-GCM in the browser, PBKDF2 600k passphrase, recovery key, vault token on every API call, Authentik forward-auth + proxy secret.
+- Ops: /healthz, /readyz, Settings › About (database, disk, runs-out-in, backups), nightly database backup, hourly metrics, append-only audit log, live log level.

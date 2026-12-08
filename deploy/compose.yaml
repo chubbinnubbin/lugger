@@ -1,0 +1,53 @@
+# Lugger behind Traefik with Authentik forward-auth (any proxy that sets a user header works).
+# Assumes an external Docker network "proxy" that Traefik is on, and a Traefik middleware
+# "authentik@file". Put this folder (e.g. /opt/stacks/lugger) with a .env next to it, then:
+#   docker compose up -d
+services:
+  lugger:
+    image: lugger:${LUGGER_VERSION:?set LUGGER_VERSION in .env}
+    container_name: lugger
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65532:65532"
+    environment:
+      TZ: America/Los_Angeles
+      LUGGER_PROXY_SECRET: ${LUGGER_PROXY_SECRET:?set LUGGER_PROXY_SECRET in .env}
+      LUGGER_USER_HEADER: X-authentik-username
+      LUGGER_ADMINS: ${LUGGER_ADMINS:-}
+      LUGGER_MAX_FILE_MB: ${LUGGER_MAX_FILE_MB:-10240}
+      LUGGER_CLIP_RETAIN_DAYS: ${LUGGER_CLIP_RETAIN_DAYS:-0}
+    volumes:
+      - ./data:/data
+    tmpfs:
+      - /tmp
+    networks: [proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.lugger-svc.loadbalancer.server.port=8080
+      # The app: Authentik signs you in, then Traefik adds the shared secret so Lugger
+      # knows the request really came through the proxy (and not from another container).
+      - traefik.http.routers.lugger.rule=Host(`${LUGGER_HOST:?set LUGGER_HOST in .env}`)
+      - traefik.http.routers.lugger.entrypoints=web
+      - traefik.http.routers.lugger.service=lugger-svc
+      - traefik.http.routers.lugger.middlewares=authentik@file,lugger-proxy
+      - traefik.http.middlewares.lugger-proxy.headers.customrequestheaders.X-Lugger-Proxy-Secret=${LUGGER_PROXY_SECRET}
+      - traefik.http.middlewares.lugger-proxy.headers.customrequestheaders.X-Forwarded-Proto=https
+      # API clients (lugger api, scripts) sign in with a Bearer token instead of SSO, so their
+      # requests skip Authentik; Lugger checks the token itself. Browsers never send lgt_ tokens.
+      - traefik.http.routers.lugger-api.rule=Host(`${LUGGER_HOST}`) && HeaderRegexp(`Authorization`, `^Bearer lgt_`)
+      - traefik.http.routers.lugger-api.entrypoints=web
+      - traefik.http.routers.lugger-api.priority=900
+      - traefik.http.routers.lugger-api.service=lugger-svc
+      - traefik.http.routers.lugger-api.middlewares=lugger-proxy
+      # Old service-worker paths answer with a self-removing worker, outside the sign-in
+      # (browsers refuse a redirected worker script, so a stale one could never update).
+      - traefik.http.routers.lugger-sw.rule=Host(`${LUGGER_HOST}`) && (Path(`/service-worker.js`) || Path(`/sw.js`))
+      - traefik.http.routers.lugger-sw.entrypoints=web
+      - traefik.http.routers.lugger-sw.priority=1000
+      - traefik.http.routers.lugger-sw.service=lugger-svc
+
+networks:
+  proxy:
+    external: true

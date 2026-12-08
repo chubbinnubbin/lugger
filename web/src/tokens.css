@@ -1,0 +1,117 @@
+/* App standard design tokens - copied from Sightline internal/web/static/css/app.css.
+   Sightline is the source of truth: when it changes a value, copy it here.
+   Theme is set with <html data-theme="light|dark|system"> and data-palette. */
+
+:root {
+  /* light: a blue-grey ground, one level off white, from the ledger and meter world */
+  --ground: #f5f5f7;
+  --surface: #ffffff;
+  --raised: #f2f2f4;
+  --active: rgba(0, 0, 0, 0.055);
+  --border: rgba(0, 0, 0, 0.08);
+  --rule: rgba(60, 60, 67, 0.12);
+  --control: rgba(60, 60, 67, 0.22);
+  --text: #1d1d1f;
+  --muted: #515154;      /* 7.9:1 on white */
+  --faint: #6e6e73;      /* 5.2:1 on white, 4.7:1 on the ground */
+  --header-bg: rgba(245, 245, 247, 0.72);
+  --primary: #141414;
+  --primary-hover: #2b2b2b;
+  --primary-ink: #ffffff;
+  --chart-muted: #c9ced6;
+  --chart-base: #b9bfc8;
+  --chart-ink: #3b3f45;
+  --grid: #e9ecf0;
+  --positive: #2e7d32;
+  --negative: #c4242a;
+  --warning: #92400e;
+  --notice-border: #fde68a;
+  --avatar-bg: #dfe7f5; --avatar-ink: #1b3e78;
+  --pill-positive-bg: #dcfae5; --pill-positive-ink: #04250e;
+  --pill-negative-bg: #ffedea; --pill-negative-ink: #831c1e;
+  --pill-warning-bg: #fffbeb; --pill-warning-ink: #92400e;
+  --pill-neutral-bg: #eceef1; --pill-neutral-ink: #3d3f43;
+  --pill-critical-bg: #fde3e3; --pill-critical-ink: #7d1418;
+  --pill-high-bg: #ffeadf; --pill-high-ink: #8a2c0c;
+  --pill-medium-bg: #fdf1d6; --pill-medium-ink: #6e4a06;
+  /* severity: a ladder of one warm family, darkest for the worst, plus a neutral for low */
+  --sev-critical: #9f1d22; --sev-high: #d0451b; --sev-medium: #c98a12; --sev-low: #9aa1ab;
+  --shadow-card: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.035);
+  --shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 40px rgba(0, 0, 0, 0.16);
+  --ms-bg: #ffffff; --ms-border: #8c8c8c; --ms-ink: #5e5e5e;
+  /* the one chart hue, set by the palette */
+  --hue: #2563eb;        /* 5.2:1 on white */
+  --hue-hover: color-mix(in srgb, var(--hue) 86%, #000);
+  color-scheme: light;
+
+  /* the platform's own UI font: San Francisco on Macs, Segoe UI Variable on Windows; Geist elsewhere */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Geist", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --fs-title: 24px; --fs-section: 16px; --fs-kpi: 24px; --fs-lead: 30px; --fs-body: 14px; --fs-small: 12px;
+
+  --sidebar-width: 232px;
+  --header-h: 56px;
+  --pad: 32px;
+  --gap: 12px;
+  --card-pad: 20px;
+  --radius-card: 14px;
+  --radius-control: 8px;
+  --control-height: 36px;
+  --row-height: 44px;
+  --nav-row: 32px;
+  --t-hover: 150ms; --t-ui: 200ms; --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-press: 100ms; --spring: cubic-bezier(0.32, 0.72, 0, 1); /* a critically damped spring, as a curve */
+}
+
+/* palettes: the chart hue and focus colour. Each pair is checked for 4.5:1 on its surface. */
+:root[data-palette="teal"]     { --hue: #0f766e; --hue-dark: #2dd4bf; }
+:root[data-palette="violet"]   { --hue: #6d3fd1; --hue-dark: #a78bfa; }
+:root[data-palette="orange"]   { --hue: #b45309; --hue-dark: #f59e0b; }
+:root[data-palette="green"]    { --hue: #2f6f3e; --hue-dark: #6fcf86; }
+:root[data-palette="graphite"] { --hue: #3b4250; --hue-dark: #b8c0cc; }
+:root[data-palette="rose"]     { --hue: #b4234a; --hue-dark: #fb7192; }
+
+/* dark: near-black ground, surfaces one step up, the same single hue lifted for contrast */
+:root[data-theme="dark"] { --ground: #000000; --surface: #1c1c1e; --raised: #2c2c2e; --active: rgba(255, 255, 255, 0.08); --border: rgba(255, 255, 255, 0.08); --rule: rgba(84, 84, 88, 0.45);
+  --control: rgba(235, 235, 245, 0.18); --text: #f5f5f7; --muted: #aeaeb2; --faint: #8e8e93; --header-bg: rgba(22, 22, 23, 0.72);
+  --primary: #ececec; --primary-hover: #ffffff; --primary-ink: #0a0a0a;
+  --chart-muted: #3d3d3d; --chart-base: #4a4a4a; --chart-ink: #d4d4d8; --grid: #1f1f1f;
+  --positive: #6ee7a0; --negative: #fb8a8a; --warning: #fcd062; --notice-border: #4a3a12;
+  --avatar-bg: #262626; --avatar-ink: #f0f0f0;
+  --pill-positive-bg: #262626; --pill-positive-ink: #6ee7a0;
+  --pill-negative-bg: #262626; --pill-negative-ink: #fb8a8a;
+  --pill-warning-bg: #262626; --pill-warning-ink: #fcd062;
+  --pill-neutral-bg: #262626; --pill-neutral-ink: #d4d4d8;
+  --pill-critical-bg: #2a1214; --pill-critical-ink: #ff9ea3;
+  --pill-high-bg: #2a1a10; --pill-high-ink: #ffb38a;
+  --pill-medium-bg: #262010; --pill-medium-ink: #fcd062;
+  --sev-critical: #f05252; --sev-high: #f5844a; --sev-medium: #f2c14e; --sev-low: #737373;
+  --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 20px 50px rgba(0, 0, 0, 0.6);
+  --ms-bg: #ececec; --ms-border: #ececec; --ms-ink: #0a0a0a;
+  --hue: var(--hue-dark, #60a5fa);
+  --hue-hover: color-mix(in srgb, var(--hue) 85%, #fff);
+  color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] { --ground: #000000; --surface: #1c1c1e; --raised: #2c2c2e; --active: rgba(255, 255, 255, 0.08); --border: rgba(255, 255, 255, 0.08); --rule: rgba(84, 84, 88, 0.45);
+  --control: rgba(235, 235, 245, 0.18); --text: #f5f5f7; --muted: #aeaeb2; --faint: #8e8e93; --header-bg: rgba(22, 22, 23, 0.72);
+  --primary: #ececec; --primary-hover: #ffffff; --primary-ink: #0a0a0a;
+  --chart-muted: #3d3d3d; --chart-base: #4a4a4a; --chart-ink: #d4d4d8; --grid: #1f1f1f;
+  --positive: #6ee7a0; --negative: #fb8a8a; --warning: #fcd062; --notice-border: #4a3a12;
+  --avatar-bg: #262626; --avatar-ink: #f0f0f0;
+  --pill-positive-bg: #262626; --pill-positive-ink: #6ee7a0;
+  --pill-negative-bg: #262626; --pill-negative-ink: #fb8a8a;
+  --pill-warning-bg: #262626; --pill-warning-ink: #fcd062;
+  --pill-neutral-bg: #262626; --pill-neutral-ink: #d4d4d8;
+  --pill-critical-bg: #2a1214; --pill-critical-ink: #ff9ea3;
+  --pill-high-bg: #2a1a10; --pill-high-ink: #ffb38a;
+  --pill-medium-bg: #262010; --pill-medium-ink: #fcd062;
+  --sev-critical: #f05252; --sev-high: #f5844a; --sev-medium: #f2c14e; --sev-low: #737373;
+  --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.07);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 20px 50px rgba(0, 0, 0, 0.6);
+  --ms-bg: #ececec; --ms-border: #ececec; --ms-ink: #0a0a0a;
+  --hue: var(--hue-dark, #60a5fa);
+  --hue-hover: color-mix(in srgb, var(--hue) 85%, #fff);
+  color-scheme: dark; } }
+
+

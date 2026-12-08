@@ -1,0 +1,94 @@
+# Lugger
+
+**Carry text, code, screenshots, notes and files between your computers, end-to-end encrypted.**
+Self-hosted, one small container, sign-in through your existing SSO.
+
+You copy something on one computer, press `Ctrl/⌘+V` on Lugger, and it's there on your other
+computer a moment later with a Copy button. Code gets a real editor, notes get a quiet notepad,
+files go across in encrypted chunks. Everything is encrypted **in the browser** before it leaves,
+so the server, its database and its backups only ever hold ciphertext.
+
+![Home](docs/screenshots/home.png)
+
+| | |
+|---|---|
+| **Clipboard** | Paste text or a screenshot anywhere on the page; it shows up live on every computer you're signed in on, with one-click copy back (images too, in Safari and Firefox as well). Pin, clear, keep for N days. |
+| **Code** | Monaco, the editor inside VS Code. Language from the file name (`deploy.yml`) or detected by VS Code's own model; syntax errors flagged for Python, Go, Bash, Rust, Java, C, C++, C#, PHP, Ruby, Lua, YAML, XML, JSON, JavaScript, TypeScript and CSS. Autosaves, and resolves edits made on two computers at once. |
+| **Plugins** | 33 built-in text tools: YAML↔JSON, CSV↔JSON, format/minify JSON and XML, JWT decode, Base64, URL and HTML encoding, hashes, timestamps, sort/dedupe lines, case changes. From the Transform menu, right-click, or `Ctrl+Shift+P`. Add your own with one TypeScript file. |
+| **Notes** | A notepad for long text with Markdown preview. |
+| **Files** | Drag and drop, encrypted 4 MiB chunks, up to 10 GiB a file (configurable), streamed to disk in Chromium browsers. |
+| **API and CLI** | Tokens you can create, scope, rotate and revoke. The same binary is a CLI: `lugger api clip "hi"`, `lugger api upload report.pdf`, `lugger api cat <id>`, still end-to-end encrypted. |
+| **People** | Each SSO user gets their own encrypted space and profile; their look follows them between computers. Admins set storage limits per person and in total. |
+| **Looks** | Five skins (Sightline, Midnight, Paper, Terminal, Nord) in light, dark or match-system, seven accents, four editor themes. |
+
+Tested in Chrome/Edge, Firefox and Safari (WebKit).
+
+<p>
+<img src="docs/screenshots/code.png" width="49%" alt="Code editor with a Python syntax error flagged">
+<img src="docs/screenshots/clipboard.png" width="49%" alt="Clipboard with text and a screenshot">
+</p>
+<p><img src="docs/screenshots/skins.png" alt="The five looks in light and dark"></p>
+
+## Run it
+
+Lugger expects a reverse proxy that signs people in and passes the username in a header. The
+example uses Traefik with Authentik forward-auth; anything that sets a trusted header works.
+
+```bash
+git clone https://github.com/chubbinnubbin/lugger && cd lugger
+make image                                  # builds lugger:<version> (Node + Go inside Docker)
+mkdir -p /opt/stacks/lugger && cp deploy/compose.yaml deploy/install.sh /opt/stacks/lugger/
+cp deploy/.env.example /opt/stacks/lugger/.env && chmod 600 /opt/stacks/lugger/.env
+# edit .env: LUGGER_HOST, LUGGER_PROXY_SECRET (openssl rand -hex 32), LUGGER_ADMINS
+cd /opt/stacks/lugger && docker compose up -d
+```
+
+Open the site, sign in, choose a passphrase, and save the recovery key it shows you.
+
+For local development: `make dev` serves it at http://127.0.0.1:8099 signed in as `dev`, no proxy needed.
+
+### Settings
+
+| Variable | Default | |
+|---|---|---|
+| `LUGGER_PROXY_SECRET` / `_FILE` | required | The proxy adds it as `X-Lugger-Proxy-Secret`; requests without it are refused |
+| `LUGGER_USER_HEADER` | `X-authentik-username` | Header with the signed-in user |
+| `LUGGER_NAME_HEADER` / `LUGGER_EMAIL_HEADER` | `X-authentik-name` / `X-authentik-email` | Profile name and email |
+| `LUGGER_ADMINS` | everyone | Usernames that can open Settings › Storage and About |
+| `LUGGER_MAX_FILE_MB` | 10240 | Largest file (default; admins change it live in Settings › Storage) |
+| `LUGGER_USER_QUOTA_MB` | 0 = none | Default storage per person (same) |
+| `LUGGER_CLIP_RETAIN_DAYS` | 0 = keep | Delete unpinned clipboard items after N days (same) |
+| `LUGGER_MIN_FREE_PERCENT` | 5 | Refuse uploads that would leave less disk free |
+| `LUGGER_LISTEN` / `LUGGER_DATA_DIR` | `:8080` / `/data` | |
+
+## How the encryption works
+
+- Your **passphrase** unlocks a random 256-bit master key (PBKDF2-SHA256, 600,000 rounds). The
+  **recovery key** is that master key, shown once.
+- HKDF derives an **AES-256-GCM** key for your data and a **vault token** the server checks on every
+  call (it stores only a hash), so a stolen SSO session alone can't read or delete anything.
+- Every item's contents and metadata (names, titles, languages) are encrypted with associated data
+  binding them to the item id, kind and chunk position.
+- **API tokens** carry their own wrapped copy of the master key; the server never receives the token
+  secret. See [docs/api.md](docs/api.md).
+
+What the server can see: who you are (from SSO), how many items of each kind you have, their sizes
+and timestamps. Details in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+
+## Repo layout
+
+```
+cmd/lugger         serve | healthcheck | version | api (the CLI)
+internal/web       HTTP: auth, API, tokens, live updates (SSE), page, health, storage limits, jobs
+internal/store     SQLite (pure Go), numbered migrations, append-only audit log
+internal/blobs     encrypted chunks on disk
+internal/client    Go client used by the CLI
+web/               the page: TypeScript, no framework; Monaco, tree-sitter, plugins, Playwright tests
+deploy/            compose file, .env example, install script
+docs/              operations and API
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE). Bundled third-party components and their licenses are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

@@ -1,0 +1,9 @@
+# Browser test
+
+Runs against a local Lugger (`LUGGER_DEV_USER=dev LUGGER_LISTEN=127.0.0.1:8099 bin/lugger`). Each run uses a fresh
+user via the `X-authentik-username` header, so runs don't interfere.
+
+```bash
+cd web/e2e && npm i playwright && npx playwright install chromium firefox webkit
+for e in chromium firefox webkit; do node e2e.mjs $e; done
+```

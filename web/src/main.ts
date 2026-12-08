@@ -1,0 +1,254 @@
+import './styles.css';
+import * as api from './api';
+import { forgetKeys, recallKeys } from './crypto';
+import { lockScreen } from './views/lock';
+import { debounce, deviceName, errorText, h, icon, iconBtn, modKey, toast } from './ui';
+import { applyTheme, loadProfilePrefs, onPrefs, prefs, setPref, syncPrefsWith } from './prefs';
+import { detect, langFromName } from './lang';
+import type { View } from './views/view';
+
+type Route = 'home' | 'clip' | 'code' | 'note' | 'file' | 'settings';
+
+const NAV: { route: Route; label: string; icon: string; key: string }[] = [
+  { route: 'home', label: 'Home', icon: 'home', key: '1' },
+  { route: 'clip', label: 'Clipboard', icon: 'clip', key: '2' },
+  { route: 'code', label: 'Code', icon: 'code', key: '3' },
+  { route: 'note', label: 'Notes', icon: 'note', key: '4' },
+  { route: 'file', label: 'Files', icon: 'file', key: '5' },
+];
+
+const loaders: Record<Route, () => Promise<{ default: () => View }>> = {
+  home: () => import('./views/home'),
+  clip: () => import('./views/clip'),
+  code: () => import('./views/code'),
+  note: () => import('./views/notes'),
+  file: () => import('./views/files'),
+  settings: () => import('./views/settings'),
+};
+
+const app = document.getElementById('app')!;
+const views = new Map<Route, View>();
+let current: Route | null = null;
+let main: HTMLElement;
+let titleEl: HTMLElement;
+let actionsEl: HTMLElement;
+let liveDot: HTMLElement;
+
+async function boot() {
+  let me: api.Me;
+  try {
+    me = await api.loadMe();
+  } catch (e) {
+    app.replaceChildren(h('div.center-card', h('h1', 'Lugger is unreachable'), h('p.muted', 'The server did not answer. Reload to try again.'),
+      h('button.btn.primary', { on: { click: () => location.reload() } }, 'Reload')));
+    app.classList.remove('boot');
+    return;
+  }
+  app.classList.remove('boot');
+  app.removeAttribute('aria-busy');
+  // The look follows the person: preferences saved in their profile win over this browser's.
+  loadProfilePrefs(me.prefs as any);
+  syncPrefsWith(debounce((p) => { api.savePrefs(p as any).catch(() => {}); }, 800));
+
+  // A remembered device unlocks straight away, as long as the server still accepts its token.
+  const saved = me.vault ? await recallKeys(me.user) : null;
+  if (saved) {
+    api.setKeys(saved);
+    try {
+      await api.refreshAll();
+      return start();
+    } catch (e) {
+      api.setKeys(null);
+      if (e instanceof api.ApiError && e.code === 'vault_locked') await forgetKeys(me.user);
+      else if (!(e instanceof api.ApiError)) return showOffline();
+    }
+  }
+  app.replaceChildren(lockScreen(me, start));
+}
+
+function showOffline() {
+  app.replaceChildren(h('div.center-card', h('h1', 'Lugger is unreachable'), h('p.muted', 'Check your connection, then reload.'),
+    h('button.btn.primary', { on: { click: () => location.reload() } }, 'Reload')));
+}
+
+function start() {
+  const me = api.meInfo();
+  titleEl = h('h1.page-title');
+  actionsEl = h('div.page-actions');
+  liveDot = h('span.live-dot', { 'data-tip': 'Connecting…' });
+  main = h('main.main', { id: 'main', tabindex: '-1' });
+
+  const nav = h('nav.nav', { 'aria-label': 'Sections' },
+    NAV.map((n) => h('a.nav-link', { href: `#${n.route}`, 'data-route': n.route, 'data-tip': `${n.label} (Alt+${n.key})`, 'data-tip-side': 'right' },
+      icon(n.icon, 18), h('span', n.label), h('kbd', `Alt ${n.key}`))));
+  const sidebar = h('aside.sidebar',
+    h('a.brand', { href: '#home' }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), h('span', 'Lugger')),
+    nav,
+    quickPaste(),
+    h('div.sidebar-foot',
+      h('a.nav-link', { href: '#settings', 'data-route': 'settings' }, icon('settings', 18), h('span', 'Settings')),
+      h('a.profile-chip', { href: '#settings', 'data-tip': me.email || me.user },
+        h('span.avatar', initials(me.displayName || me.user)), h('span.profile-name', me.displayName || me.user), h('span.muted', `v${me.version}`))));
+
+  const modeBtn = iconBtn('sun', '', () => setPref('theme', prefs.theme === 'system' ? 'light' : prefs.theme === 'light' ? 'dark' : 'system'));
+  const drawMode = () => {
+    modeBtn.replaceChildren(icon(prefs.theme === 'dark' ? 'moon' : prefs.theme === 'light' ? 'sun' : 'monitor'));
+    modeBtn.dataset.tip = `Mode: ${prefs.theme === 'system' ? 'match system' : prefs.theme} (click to change)`;
+  };
+  drawMode();
+  onPrefs(drawMode);
+  const header = h('header.header',
+    titleEl, actionsEl, h('div.header-right', liveDot, modeBtn,
+      iconBtn('lock', 'Lock Lugger on this computer', () => lock(true))));
+
+  app.replaceChildren(h('div.shell', sidebar, h('div.content', header, main)));
+
+  api.whenLocked(() => lock(false));
+  api.onVaultChanged(() => lock(true, 'Your passphrase was changed on another computer. Unlock again.'));
+  api.onLive((s) => {
+    liveDot.className = `live-dot ${s}`;
+    liveDot.dataset.tip = s === 'live' ? 'Live: changes from your other computers appear instantly' : s === 'connecting' ? 'Connecting…' : 'Offline: reconnecting';
+  });
+  api.onArrival((id) => {
+    const it = api.get(id);
+    if (!it) return;
+    const what = it.kind === 'clip' ? (it.meta.text ? 'Text' : 'Image') : it.kind === 'code' ? 'Snippet' : it.kind === 'note' ? 'Note' : 'File';
+    const where = it.meta.device ? ` from ${it.meta.device}` : '';
+    if (current !== it.kind) toast(`${what} arrived${where}`, 'info', { label: 'Show', run: () => { location.hash = `#${it.kind}`; } });
+  });
+  api.startLive();
+
+  window.addEventListener('hashchange', route);
+  document.addEventListener('keydown', keys);
+  document.addEventListener('paste', paste);
+  route();
+}
+
+async function route() {
+  const want = (location.hash.slice(1) || 'home') as Route;
+  const r: Route = want in loaders ? want : 'home';
+  if (r === current) return;
+  if (current) views.get(current)?.hide?.();
+  current = r;
+  for (const a of document.querySelectorAll<HTMLElement>('[data-route]')) a.toggleAttribute('aria-current', a.dataset.route === r);
+  let v = views.get(r);
+  if (!v) {
+    main.replaceChildren(h('div.loading', h('span.spinner'), 'Loading…'));
+    const mod = await loaders[r]();
+    if (current !== r) return;
+    v = mod.default();
+    views.set(r, v);
+  }
+  titleEl.textContent = v.title;
+  actionsEl.replaceChildren(...(v.actions?.() || []));
+  main.replaceChildren(v.el);
+  v.show?.();
+  document.title = `${v.title} · Lugger`;
+}
+
+function keys(e: KeyboardEvent) {
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    const n = NAV.find((x) => e.code === `Digit${x.key}`);
+    if (n) {
+      e.preventDefault();
+      location.hash = `#${n.route}`;
+    }
+  }
+}
+
+// Pasting anywhere (outside a text box) on Clipboard or Files sends it straight away.
+function paste(e: ClipboardEvent) {
+  const t = e.target as HTMLElement;
+  if (t.closest('input, textarea, [contenteditable], .monaco-editor')) {
+    // An image pasted into the clipboard composer still goes straight to the clipboard.
+    if (!(current === 'clip' && t.closest('.composer') && [...(e.clipboardData?.items || [])].some((i) => i.kind === 'file'))) return;
+  }
+  const v = current ? views.get(current) : undefined;
+  if (v?.paste) {
+    e.preventDefault();
+    v.paste(e);
+  }
+}
+
+async function lock(forget: boolean, message?: string) {
+  const me = api.meInfo();
+  api.stopLive();
+  for (const v of views.values()) v.destroy?.();
+  views.clear();
+  api.setKeys(null);
+  api.clearCache();
+  if (forget) await forgetKeys(me.user);
+  current = null;
+  window.removeEventListener('hashchange', route);
+  document.removeEventListener('keydown', keys);
+  document.removeEventListener('paste', paste);
+  try { await api.loadMe(); } catch { /* keep old */ }
+  app.replaceChildren(lockScreen(api.meInfo(), start, message));
+}
+
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') e.preventDefault(); // everything autosaves
+});
+
+// Tooltips: one style everywhere (data-tip), drawn as a floating label.
+let tipEl: HTMLElement | null = null;
+document.addEventListener('pointerover', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+  if (!t || !t.dataset.tip) return;
+  tipEl ??= document.body.appendChild(h('div.tip', { role: 'tooltip' }));
+  tipEl.textContent = t.dataset.tip;
+  const r = t.getBoundingClientRect();
+  tipEl.style.display = 'block';
+  const tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+  let x: number, y: number;
+  if (t.dataset.tipSide === 'right') { x = r.right + 8; y = r.top + r.height / 2 - th / 2; }
+  else { x = Math.min(Math.max(8, r.left + r.width / 2 - tw / 2), innerWidth - tw - 8); y = r.bottom + 6; if (y + th > innerHeight - 8) y = r.top - th - 6; }
+  tipEl.style.left = `${x}px`;
+  tipEl.style.top = `${y}px`;
+});
+document.addEventListener('pointerout', (e) => {
+  if ((e.target as HTMLElement).closest?.('[data-tip]') && tipEl) tipEl.style.display = 'none';
+});
+document.addEventListener('pointerdown', () => { if (tipEl) tipEl.style.display = 'none'; });
+
+// Pastefy-style quick paste: name it, paste, save. The name's extension picks the language.
+function quickPaste(): HTMLElement {
+  const name = h('input.input.qp-name', { placeholder: 'name.ext (optional)', 'aria-label': 'Snippet file name', spellcheck: false });
+  const text = h('textarea.input.qp-text', { placeholder: 'Paste code here', 'aria-label': 'Code to save', spellcheck: false, rows: 7 });
+  const save = h('button.btn.primary.wide', { type: 'submit' }, icon('plus'), h('span', 'Save snippet'));
+  const form = h('form.quick-paste', {
+    on: {
+      submit: async (e: Event) => {
+        e.preventDefault();
+        if (!text.value.trim()) return text.focus();
+        save.disabled = true;
+        try {
+          const first = text.value.split('\n').find((l) => l.trim())?.trim().slice(0, 120) || '';
+          const auto = langFromName(name.value) ? undefined : await detect(text.value);
+          const it = await api.create('code', { title: name.value.trim(), lang: '', auto, device: deviceName(), preview: first }, new Blob([text.value], { type: 'text/plain' }));
+          name.value = '';
+          text.value = '';
+          sessionStorage.setItem('lugger.open', it.id);
+          location.hash = '#code';
+          views.get('code')?.show?.();
+          toast('Snippet saved');
+        } catch (x) {
+          toast(errorText(x), 'error');
+        } finally {
+          save.disabled = false;
+        }
+      },
+    },
+  }, h('div.qp-label', icon('code', 14), 'Quick paste'), name, text, save);
+  text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+  return form;
+}
+
+function initials(name: string) {
+  const parts = name.replace(/[@._-]+/g, ' ').trim().split(/\s+/);
+  return ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+applyTheme();
+void modKey;
+boot();
