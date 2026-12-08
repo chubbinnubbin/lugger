@@ -21,7 +21,7 @@ so the server, its database and its backups only ever hold ciphertext.
 | **People** | Each SSO user gets their own encrypted space and profile; their look follows them between computers. Admins set storage limits per person and in total. |
 | **Looks** | Five skins (Sightline, Midnight, Paper, Terminal, Nord) in light, dark or match-system, seven accents, four editor themes. |
 
-Tested in Chrome/Edge, Firefox and Safari (WebKit). Installs as an app: on iPhone and iPad use Share › **Add to Home Screen**; in Chrome or Edge, the install button in the address bar.
+Tested in Chrome/Edge, Firefox and Safari (WebKit). Installs as an app: on iPhone and iPad use Share › **Add to Home Screen**; on Android, Chrome's **Install app** (then share text and links to Lugger from any app); on desktop Chrome or Edge, the install button in the address bar.
 
 <p>
 <img src="docs/screenshots/code.png" width="49%" alt="Code editor with a Python syntax error flagged">

@@ -16,7 +16,7 @@ const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceS
 if (process.argv[2] !== 'firefox' && process.argv[2] !== 'webkit') await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
 const p = await ctx.newPage();
 p.on('pageerror', (e) => errs.push(e.message));
-p.on('console', (m) => { if (m.type() === 'error' && !/status of (401|403)/.test(m.text())) errs.push(m.text()); });
+p.on('console', (m) => { if (m.type() === 'error' && !/status of (401|403)|interactive-widget/.test(m.text())) errs.push(m.text()); });
 await p.goto(BASE);
 await p.getByPlaceholder('Passphrase').fill(PASS);
 await p.getByRole('button', { name: 'Unlock' }).click();

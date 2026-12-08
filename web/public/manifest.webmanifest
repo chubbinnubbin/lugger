@@ -9,16 +9,109 @@
   "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
-  "categories": ["productivity", "utilities"],
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-monochrome-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "monochrome"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ],
   "shortcuts": [
-    { "name": "Clipboard", "url": "/#clip", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Code", "url": "/#code", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Files", "url": "/#file", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+    {
+      "name": "Clipboard",
+      "url": "/#clip",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Code",
+      "url": "/#code",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Files",
+      "url": "/#file",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "share-title",
+      "text": "share-text",
+      "url": "share-url"
+    }
+  },
+  "screenshots": [
+    {
+      "src": "/screenshots/phone-home.png",
+      "sizes": "1179x1977",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Everything you carry between computers, at a glance"
+    },
+    {
+      "src": "/screenshots/phone-clipboard.png",
+      "sizes": "1179x1977",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Paste on one device, copy on another"
+    },
+    {
+      "src": "/screenshots/desktop-home.png",
+      "sizes": "2160x1350",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Clipboard, code, notes and files, end-to-end encrypted"
+    }
   ]
 }

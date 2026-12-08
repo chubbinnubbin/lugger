@@ -117,6 +117,7 @@ function start() {
     if (current !== it.kind) toast(`${what} arrived${where}`, 'info', { label: 'Show', run: () => { location.hash = `#${it.kind}`; } });
   });
   api.startLive();
+  receiveShare();
 
   window.addEventListener('hashchange', route);
   document.addEventListener('keydown', keys);
@@ -211,6 +212,25 @@ document.addEventListener('pointerout', (e) => {
   if ((e.target as HTMLElement).closest?.('[data-tip]') && tipEl) tipEl.style.display = 'none';
 });
 document.addEventListener('pointerdown', () => { if (tipEl) tipEl.style.display = 'none'; });
+
+// Android's share sheet opens /?share-title=…&share-text=…&share-url=… (manifest share_target).
+// The text is encrypted here like anything else and lands on the clipboard.
+async function receiveShare() {
+  const q = new URLSearchParams(location.search);
+  const parts = ['share-title', 'share-text', 'share-url'].map((k) => q.get(k)?.trim()).filter(Boolean) as string[];
+  if (!q.has('share-text') && !q.has('share-url') && !q.has('share-title')) return;
+  history.replaceState(null, '', '/#clip');
+  location.hash = '#clip';
+  // A shared link usually repeats in the text; send each piece once.
+  const text = [...new Set(parts)].join('\n');
+  if (!text) return;
+  try {
+    await api.create('clip', { text: true, type: 'text/plain;charset=utf-8', device: deviceName(), preview: text.slice(0, 200) }, new Blob([text], { type: 'text/plain' }));
+    toast('Shared to your clipboard');
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
 
 // Pastefy-style quick paste: name it, paste, save. The name's extension picks the language.
 function quickPaste(): HTMLElement {

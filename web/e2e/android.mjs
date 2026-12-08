@@ -1,0 +1,33 @@
+import { chromium, devices } from 'playwright';
+const BASE = 'http://127.0.0.1:8099';
+const errs = []; const ok = (c, m) => { console.log(c ? '  ok  ' : '  FAIL', m); if (!c) errs.push(m); };
+const b = await chromium.launch();
+const ctx = await b.newContext({ ...devices['Pixel 7'], extraHTTPHeaders: { 'X-authentik-username': 'ada' } });
+const p = await ctx.newPage();
+p.on('pageerror', (e) => errs.push(e.message));
+p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+await p.goto(BASE);
+const cdp = await ctx.newCDPSession(p);
+const m = await cdp.send('Page.getAppManifest');
+const man = JSON.parse(m.data);
+ok(!m.errors.length, `manifest parses on Android (${m.errors.map((e) => e.message).join('; ') || 'no errors'})`);
+ok(man.share_target?.method === 'GET', 'share target declared');
+ok(man.icons.some((i) => i.purpose === 'maskable') && man.icons.some((i) => i.purpose === 'monochrome'), 'maskable and monochrome icons');
+ok(man.screenshots.some((s) => s.form_factor === 'narrow') && man.screenshots.some((s) => s.form_factor === 'wide'), 'install screenshots (narrow + wide)');
+for (const s of man.screenshots) { const r = await (await b.newContext()).request.get(BASE + s.src); ok(r.status() === 200, `${s.src} served without sign-in`); }
+const inst = await cdp.send('Page.getInstallabilityErrors');
+ok(inst.installabilityErrors.length === 0, `installable (${inst.installabilityErrors.map((e) => e.errorId).join(', ') || 'no errors'})`);
+// share from another Android app: the page opens with the shared text in the query
+await p.goto(`${BASE}/?share-title=Article&share-text=${encodeURIComponent('worth reading https://example.com/post')}&share-url=${encodeURIComponent('https://example.com/post')}`);
+await p.getByPlaceholder('Passphrase').fill('correct horse battery staple');
+await p.getByRole('button', { name: 'Unlock' }).click();
+await p.locator('.clip-text', { hasText: 'worth reading https://example.com/post' }).first().waitFor({ timeout: 15000 });
+ok(true, 'shared text lands on the clipboard (encrypted)');
+ok((await p.evaluate(() => location.search)) === '', 'share query removed from the address');
+ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scrolling');
+await p.waitForTimeout(500);
+await p.screenshot({ path: 'screens/android-clipboard.png' });
+await p.goto(`${BASE}/#home`); await p.locator('.bento').waitFor(); await p.waitForTimeout(500);
+await p.screenshot({ path: 'screens/android-home.png' });
+console.log(errs.length ? errs : 'no errors');
+await b.close();

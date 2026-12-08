@@ -43,7 +43,7 @@ services:
       - traefik.http.routers.lugger-api.middlewares=lugger-proxy
       # Served without sign-in: old service-worker paths (a self-removing worker; browsers refuse
       # a redirected worker script) and the files a phone fetches to install the app (no data).
-      - traefik.http.routers.lugger-sw.rule=Host(`${LUGGER_HOST}`) && (Path(`/service-worker.js`) || Path(`/sw.js`) || Path(`/manifest.webmanifest`) || Path(`/apple-touch-icon.png`) || Path(`/apple-touch-icon-precomposed.png`) || Path(`/icon.svg`) || Path(`/icon-192.png`) || Path(`/icon-512.png`) || Path(`/icon-maskable-512.png`))
+      - traefik.http.routers.lugger-sw.rule=Host(`${LUGGER_HOST}`) && (Path(`/service-worker.js`) || Path(`/sw.js`) || Path(`/manifest.webmanifest`) || Path(`/apple-touch-icon.png`) || Path(`/apple-touch-icon-precomposed.png`) || Path(`/icon.svg`) || Path(`/icon-192.png`) || Path(`/icon-512.png`) || Path(`/icon-maskable-512.png`) || Path(`/icon-monochrome-512.png`) || PathPrefix(`/screenshots/`))
       - traefik.http.routers.lugger-sw.entrypoints=web
       - traefik.http.routers.lugger-sw.priority=1000
       - traefik.http.routers.lugger-sw.service=lugger-svc

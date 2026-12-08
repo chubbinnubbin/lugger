@@ -19,7 +19,7 @@ const b = await webkit.launch();
 const ctx = await b.newContext({ ...devices['iPhone 15 Pro'], extraHTTPHeaders: { 'X-authentik-username': 'ada' } });
 const p = await ctx.newPage();
 p.on('pageerror', (e) => errs.push(e.message));
-p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('console', (m) => { if (m.type() === 'error' && !/interactive-widget/.test(m.text())) errs.push(m.text()); }); // Safari ignores the Android-only viewport key
 await p.goto(BASE);
 await p.locator('.lock-brand img').evaluate((i) => i.complete || new Promise((r) => i.onload = r));
 await p.screenshot({ path: 'screens/phone-0-unlock.png' });

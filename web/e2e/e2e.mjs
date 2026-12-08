@@ -18,7 +18,7 @@ async function computer(name) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, extraHTTPHeaders: { 'X-authentik-username': user }, acceptDownloads: true });
   if (engineName === 'chromium') await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 403/.test(m.text())) problems.push(`[${name}] console: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 403|interactive-widget/.test(m.text())) problems.push(`[${name}] console: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`[${name}] pageerror: ${e.message}`));
   return { ctx, page };
 }

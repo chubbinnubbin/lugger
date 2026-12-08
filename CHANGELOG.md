@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 - 2026-12-08
+Android.
+
+### New
+- Share to Lugger from any Android app: text and links go straight to your clipboard, encrypted on the phone.
+- Richer install prompt on Android (screenshots of the app), a monochrome icon for Android 13+ themed icons, and the keyboard no longer covers the tab bar or text boxes.
+
 ## 0.3.0 - 2026-12-08
 Install Lugger as an app on your phone or computer.
 

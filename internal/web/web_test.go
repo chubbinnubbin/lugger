@@ -488,11 +488,14 @@ func TestProfileFromSSO(t *testing.T) {
 
 func TestInstallFilesWithoutSignIn(t *testing.T) {
 	h, _ := newTestServer(t)
-	for path, ct := range map[string]string{"/manifest.webmanifest": "application/manifest+json", "/apple-touch-icon.png": "image/png", "/icon-512.png": "image/png"} {
+	for path, ct := range map[string]string{"/manifest.webmanifest": "application/manifest+json", "/apple-touch-icon.png": "image/png", "/icon-512.png": "image/png", "/icon-monochrome-512.png": "image/png", "/screenshots/phone-home.png": "image/png"} {
 		w := do(t, h, req{method: "GET", path: path, noSecret: true})
 		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), ct) {
 			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Content-Type"))
 		}
+	}
+	if w := do(t, h, req{method: "GET", path: "/screenshots/../index.html", noSecret: true}); w.Code == 200 && strings.Contains(w.Body.String(), "<html") {
+		t.Error("screenshots path escaped to the page")
 	}
 	// everything else still needs the proxy and a user
 	if w := do(t, h, req{method: "GET", path: "/index.html", noSecret: true}); w.Code != 403 {

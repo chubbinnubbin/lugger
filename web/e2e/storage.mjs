@@ -8,7 +8,7 @@ const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceS
 const p = await ctx.newPage();
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));
-p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('console', (m) => { if (m.type() === 'error' && !/interactive-widget/.test(m.text())) errs.push(m.text()); });
 const ok = (c, m) => { console.log(c ? '  ok  ' : '  FAIL', m); if (!c) errs.push('FAIL ' + m); };
 await p.goto(BASE);
 await p.getByPlaceholder('Passphrase').fill('correct horse battery staple');

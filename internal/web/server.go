@@ -77,7 +77,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /sw.js", s.swKill)
 	mux.HandleFunc("GET /service-worker.js", s.swKill)
 	// What a phone or browser fetches to install the app; it carries no data and is fetched without the SSO cookie.
-	for _, p := range []string{"/manifest.webmanifest", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/icon.svg"} {
+	for _, p := range []string{"/manifest.webmanifest", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-192.png",
+		"/icon-512.png", "/icon-maskable-512.png", "/icon-monochrome-512.png", "/icon.svg", "/screenshots/{name}"} {
 		mux.HandleFunc("GET "+p, s.serveInstallFile)
 	}
 
@@ -378,7 +379,11 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 
 // serveInstallFile serves the manifest and icons to anyone (they hold no data).
 func (s *Server) serveInstallFile(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/")
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if strings.HasPrefix(name, "screenshots/") && !strings.HasSuffix(name, ".png") {
+		http.NotFound(w, r)
+		return
+	}
 	if name == "apple-touch-icon-precomposed.png" {
 		name = "apple-touch-icon.png"
 	}
