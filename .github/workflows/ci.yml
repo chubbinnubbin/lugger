@@ -40,6 +40,8 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l cmd internal)" || (gofmt -l cmd internal && exit 1)
       - run: go vet ./...
+      - name: cross-compile (the CLI ships for Linux, macOS and Windows)
+        run: for t in darwin/arm64 windows/amd64 linux/arm64; do CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/lugger; done
       - name: tests (race detector)
         run: go test -race -count=1 ./...
       - name: govulncheck
