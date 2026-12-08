@@ -485,3 +485,17 @@ func TestProfileFromSSO(t *testing.T) {
 		t.Errorf("prefs back: %v", me["prefs"])
 	}
 }
+
+func TestInstallFilesWithoutSignIn(t *testing.T) {
+	h, _ := newTestServer(t)
+	for path, ct := range map[string]string{"/manifest.webmanifest": "application/manifest+json", "/apple-touch-icon.png": "image/png", "/icon-512.png": "image/png"} {
+		w := do(t, h, req{method: "GET", path: path, noSecret: true})
+		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), ct) {
+			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+	// everything else still needs the proxy and a user
+	if w := do(t, h, req{method: "GET", path: "/index.html", noSecret: true}); w.Code != 403 {
+		t.Errorf("index.html without proxy secret: %d", w.Code)
+	}
+}

@@ -17,6 +17,12 @@ and `install.sh` from the release into `/opt/stacks/lugger`.
 With Authentik's embedded outpost, the host also needs its `/outpost.goauthentik.io/` path routed to
 the outpost, and an Authentik proxy provider (forward auth) for the host name.
 
+## Installing on phones
+The manifest and icons (`/manifest.webmanifest`, `/apple-touch-icon.png`, `/icon-*.png`, `/icon.svg`) must be
+reachable without sign-in: iOS fetches them without the SSO cookie. `deploy/compose.yaml` routes them (with the old
+service-worker paths) past the SSO middleware. An installed iPhone app keeps its own cookies and storage, so sign in
+and unlock once inside it.
+
 ## Roll back
 Set `LUGGER_VERSION` in `.env` to the previous version (its image is still loaded) and `docker compose up -d`.
 Migrations only add; an older version runs on a newer database unless the release notes say otherwise.

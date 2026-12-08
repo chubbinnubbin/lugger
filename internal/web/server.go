@@ -76,6 +76,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.HandleFunc("GET /sw.js", s.swKill)
 	mux.HandleFunc("GET /service-worker.js", s.swKill)
+	// What a phone or browser fetches to install the app; it carries no data and is fetched without the SSO cookie.
+	for _, p := range []string{"/manifest.webmanifest", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/icon.svg"} {
+		mux.HandleFunc("GET "+p, s.serveInstallFile)
+	}
 
 	// Signed in (proxy secret + user header).
 	api := http.NewServeMux()
@@ -132,7 +136,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 // CSP: Monaco injects <style> elements, so styles need 'unsafe-inline' (see SECURITY-REVIEW.md).
 // Tree-sitter's syntax checker is WebAssembly, so scripts need 'wasm-unsafe-eval' (not 'unsafe-eval').
 const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; " +
+	"img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 
 func (s *Server) headers(next http.Handler) http.Handler {
@@ -369,6 +373,26 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	b = bytes.ReplaceAll(b, []byte(`href="/icon.svg"`), []byte(`href="/icon.svg`+v+`"`))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Write(b)
+}
+
+// serveInstallFile serves the manifest and icons to anyone (they hold no data).
+func (s *Server) serveInstallFile(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if name == "apple-touch-icon-precomposed.png" {
+		name = "apple-touch-icon.png"
+	}
+	b, err := fs.ReadFile(s.static, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ct := mime.TypeByExtension(path.Ext(name))
+	if strings.HasSuffix(name, ".webmanifest") {
+		ct = "application/manifest+json"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Write(b)
 }
 

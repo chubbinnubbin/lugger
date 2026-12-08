@@ -193,6 +193,7 @@ window.addEventListener('keydown', (e) => {
 // Tooltips: one style everywhere (data-tip), drawn as a floating label.
 let tipEl: HTMLElement | null = null;
 document.addEventListener('pointerover', (e) => {
+  if (e.pointerType === 'touch') return; // a tap shouldn't leave a tooltip hanging
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
   if (!t || !t.dataset.tip) return;
   tipEl ??= document.body.appendChild(h('div.tip', { role: 'tooltip' }));

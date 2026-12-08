@@ -21,13 +21,14 @@ so the server, its database and its backups only ever hold ciphertext.
 | **People** | Each SSO user gets their own encrypted space and profile; their look follows them between computers. Admins set storage limits per person and in total. |
 | **Looks** | Five skins (Sightline, Midnight, Paper, Terminal, Nord) in light, dark or match-system, seven accents, four editor themes. |
 
-Tested in Chrome/Edge, Firefox and Safari (WebKit).
+Tested in Chrome/Edge, Firefox and Safari (WebKit). Installs as an app: on iPhone and iPad use Share › **Add to Home Screen**; in Chrome or Edge, the install button in the address bar.
 
 <p>
 <img src="docs/screenshots/code.png" width="49%" alt="Code editor with a Python syntax error flagged">
 <img src="docs/screenshots/clipboard.png" width="49%" alt="Clipboard with text and a screenshot">
 </p>
 <p><img src="docs/screenshots/skins.png" alt="The five looks in light and dark"></p>
+<p><img src="docs/screenshots/phone.png" alt="Installed on an iPhone: unlock, home, clipboard, code, notes, files, settings"></p>
 
 ## Run it
 

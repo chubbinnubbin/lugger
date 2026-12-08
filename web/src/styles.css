@@ -226,7 +226,8 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .composer { padding: 12px; display: flex; flex-direction: column; gap: 10px; transition: box-shadow var(--t-ui); }
 .composer:focus-within { box-shadow: var(--shadow-card), 0 0 0 2px color-mix(in srgb, var(--hue) 35%, transparent); }
 .composer-input { border: 0; outline: none; background: none; resize: none; min-height: 72px; max-height: 40vh; font: 13.5px/1.55 var(--mono); padding: 4px; field-sizing: content; }
-.composer-bar { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.composer-bar { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.composer-bar .row { margin-left: auto; }
 .clip-view.dragging .composer { box-shadow: 0 0 0 2px var(--hue); }
 .feed { display: flex; flex-direction: column; gap: 12px; }
 .clip { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; animation: rise var(--t-ui) var(--ease-out); }
@@ -326,7 +327,9 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height:
 .upload-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .progress { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .progress-bar { height: 100%; width: 0; background: var(--hue); transition: width 0.2s linear; }
-.table-card { overflow: hidden; }
+.table-card { overflow: hidden; min-width: 0; max-width: 100%; }
+.table-scroll { max-width: 100%; }
+.files-view > *, .clip-view > *, .settings-body > *, .stack-lg > * { min-width: 0; }
 .table-head { display: flex; gap: 12px; align-items: center; padding: 12px; border-bottom: 1px solid var(--rule); }
 .table-head .search { max-width: 320px; }
 .usage { margin-left: auto; font-size: 13px; }
@@ -434,22 +437,69 @@ a.mini-row:hover { background: var(--active); }
 .menu-hint { font-size: 11px; color: var(--hue); font-weight: 600; }
 .menu-empty { padding: 12px; color: var(--faint); text-align: center; }
 
-/* ===================== small screens ===================== */
+/* ===================== small screens and the installed app ===================== */
+
+/* The installed app draws under the iPhone status bar and home indicator: keep content clear of them. */
+.header { padding-top: env(safe-area-inset-top); height: calc(var(--header-h) + env(safe-area-inset-top)); }
+.sidebar { padding-left: max(12px, env(safe-area-inset-left)); }
 
 @media (max-width: 860px) {
-  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .sidebar { flex-direction: row; align-items: center; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--rule); overflow-x: auto; overflow-y: hidden; }
-  .nav { flex-direction: row; }
-  .nav-link span, .nav-link kbd, .quick-paste, .profile-chip { display: none; }
-  .sidebar-foot { margin: 0 0 0 auto; }
-  .doc-view { grid-template-columns: 1fr; grid-template-rows: 160px 1fr; }
-  .bento-card, .bento-card:nth-child(1), .bento-card:nth-child(2) { grid-column: span 12; }
-  .settings-view { grid-template-columns: 1fr; }
-  .settings-nav { flex-direction: row; overflow-x: auto; position: static; }
+  .shell { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  .content { grid-row: 1; min-height: 0; }
+  /* the sidebar becomes a tab bar at the bottom, like a native app */
+  .sidebar {
+    grid-row: 2; flex-direction: row; align-items: stretch; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    border-right: 0; border-top: 1px solid var(--rule); background: var(--header-bg);
+    backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); overflow: visible;
+  }
+  .brand, .quick-paste, .profile-chip, .nav-link kbd { display: none; }
+  .nav { flex-direction: row; flex: 5; gap: 0; }
+  .sidebar-foot { flex: 1; margin: 0; flex-direction: row; }
+  .nav-link { flex: 1; flex-direction: column; justify-content: center; gap: 2px; height: 52px; padding: 0 2px; font-size: 10.5px; font-weight: 600; border-radius: 10px; }
+  .nav-link span { display: block; }
+  .nav-link[aria-current] { background: transparent; box-shadow: none; color: var(--hue); }
+  .nav-link .icon { width: 22px; height: 22px; }
+  .header { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .page-title { font-size: 17px; }
+  .view { padding: 12px max(12px, env(safe-area-inset-left)); }
+  .doc-view { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding: 10px; gap: 10px; }
+  .doc-side { max-height: 30vh; }
+  .editor-bar { gap: 6px; padding: 6px 8px; }
+  .name-input { width: 100%; flex: 1 1 140px; }
+  .editor-bar .spacer, .save-state { display: none; }
+  .note-page { padding: 18px 16px 60px; }
+  .bento-card, .bento-card:nth-child(1), .bento-card:nth-child(2) { grid-column: span 12; min-height: 0; }
+  .settings-view { grid-template-columns: 1fr; gap: 12px; }
+  .settings-nav { flex-direction: row; overflow-x: auto; position: static; gap: 4px; padding-bottom: 2px; }
+  .settings-tab { white-space: nowrap; }
+  .setting-row { flex-direction: column; align-items: stretch; gap: 8px; }
   .tiles { grid-template-columns: 1fr 1fr; }
-  .view { padding: 16px; }
   .upload-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .upload-row .progress, .upload-row > .muted:nth-of-type(2) { grid-column: 2 / -1; }
+  .dropzone .hint { margin-left: 0; }
+  .toasts { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); align-items: stretch; }
+  .clip-actions .btn span { display: none; }
+  .composer-bar .row { width: 100%; flex-wrap: nowrap; }
+  .composer-bar .row .btn { flex: 1; }
+  .clip-actions .btn.primary span { display: inline; }
+  /* iOS zooms into any text box under 16px: keep them at 16px on phones */
+  input, textarea, select, .composer-input, .qp-text, .note-text { font-size: 16px !important; }
+  .files-view .table th:nth-child(3), .files-view .table td:nth-child(3),
+  .files-view .table th:nth-child(4), .files-view .table td:nth-child(4) { display: none; }
+  .files-view .table td.actions .btn span { display: none; }
+  .files-view .name { max-width: 52vw; }
+  .table-head { flex-wrap: wrap; }
+}
+
+@media (max-width: 420px) {
+  .tiles { grid-template-columns: 1fr; }
+  .lock { justify-content: flex-start; padding-top: calc(48px + env(safe-area-inset-top)); }
+}
+
+/* Touch screens: no hover-only hints, bigger targets. */
+@media (hover: none) {
+  .icon-btn { width: 40px; height: 40px; }
+  .btn { min-height: 40px; }
 }
 
 /* ===================== storage ===================== */

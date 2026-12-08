@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 - 2026-12-08
+Install Lugger as an app on your phone or computer.
+
+### New
+- Installable app (PWA): on iPhone and iPad, Share › Add to Home Screen; in Chrome and Edge, the install button in the address bar. It opens full screen with its own icon, and the status bar follows your look.
+- Phone layout: a tab bar at the bottom, room for the notch and home indicator, bigger touch targets, and text boxes that don't make iOS zoom.
+- Clipboard › Paste button: sends what's on the device's clipboard with one tap (phones have no Ctrl+V).
+
+### Changed
+- The manifest and app icons are served without sign-in (phones fetch them without the SSO cookie); they contain no data. Update your proxy rule: see `deploy/compose.yaml` (router `lugger-sw`).
+
+### Fixed
+- iPhones and iPads were labelled "Mac" as the sending device.
+
 ## 0.2.1 - 2026-12-08
 Public releases on GitHub.
 

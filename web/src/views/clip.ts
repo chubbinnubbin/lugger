@@ -3,18 +3,25 @@ import * as api from '../api';
 import { agoEl, bytes, confirmDialog, copyImage, copyText, deviceName, errorText, h, icon, iconBtn, modKey, saveBlob, toast, btn } from '../ui';
 import type { View } from './view';
 
+const touch = matchMedia('(pointer: coarse)').matches;
+
 export default function clipView(): View {
   const input = h('textarea.composer-input', {
-    rows: 3, placeholder: `Paste or type here, then ${modKey}+Enter to send. Screenshots: just press ${modKey}+V anywhere on this page.`,
+    rows: 3, placeholder: touch
+      ? 'Type or paste here, then tap Send. Paste sends what\'s on your clipboard; Image sends a photo or screenshot.'
+      : `Paste or type here, then ${modKey}+Enter to send. Screenshots: just press ${modKey}+V anywhere on this page.`,
     spellcheck: false, 'aria-label': 'Text to send',
   });
   const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const sendBtn = h('button.btn.primary', { type: 'button', on: { click: sendText } }, icon('send'), h('span', 'Send'));
+  // Phones have no Ctrl+V: read the system clipboard on a tap (iOS shows its own "Paste" bubble).
+  const pasteBtn = h('button.btn', { type: 'button', hidden: !navigator.clipboard?.read, 'data-tip': 'Send what\'s on this device\'s clipboard', on: { click: pasteFromDevice } }, icon('clip'), h('span', 'Paste'));
   const composer = h('section.card.composer',
     input,
     h('div.composer-bar',
-      h('span.hint', `${modKey}+V anywhere sends a screenshot instantly`),
+      touch ? null : h('span.hint', `${modKey}+V anywhere sends a screenshot instantly`),
       h('div.row',
+        pasteBtn,
         h('button.btn', { type: 'button', on: { click: () => fileInput.click() } }, icon('image'), h('span', 'Image')),
         sendBtn)),
     fileInput);
@@ -55,6 +62,28 @@ export default function clipView(): View {
     } finally {
       sendBtn.disabled = false;
       input.focus();
+    }
+  }
+
+  async function pasteFromDevice() {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const img = item.types.find((t) => t.startsWith('image/'));
+        if (img) {
+          const blob = await item.getType(img);
+          await sendFile(new File([blob], `pasted-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.${img.split('/')[1] || 'png'}`, { type: img }));
+          return;
+        }
+        if (item.types.includes('text/plain')) {
+          const text = await (await item.getType('text/plain')).text();
+          if (text.trim()) return void (await sendString(text));
+        }
+      }
+      toast('The clipboard is empty', 'info');
+    } catch (e) {
+      if ((e as Error)?.name === 'NotAllowedError') toast('Paste was not allowed. Tap Paste again and choose "Paste".', 'info');
+      else toast(errorText(e), 'error');
     }
   }
 

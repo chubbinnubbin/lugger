@@ -87,7 +87,10 @@ export function applyTheme() {
   else d.dataset.skin = prefs.skin;
   if (prefs.palette === 'blue') delete d.dataset.palette;
   else d.dataset.palette = prefs.palette;
+  // The phone's status bar and the installed app's frame match the page's background.
+  const ground = getComputedStyle(d).getPropertyValue('--ground').trim();
+  if (ground) for (const m of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) { m.content = ground; m.removeAttribute('media'); }
 }
 
 // Follow the OS when set to "match system".
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => listeners.forEach((f) => f()));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme(); listeners.forEach((f) => f()); });
