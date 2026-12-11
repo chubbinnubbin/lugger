@@ -11,7 +11,6 @@ import (
 // fid is a valid id (26 base32 letters) for folder n.
 func fid(n int) string { return "folder" + strings.Repeat(string(rune('a'+n%26)), 20) }
 
-
 func TestFolders(t *testing.T) {
 	h, srv := newTestServer(t)
 	setupVault(t, h, "ada", token(1))

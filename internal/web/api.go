@@ -193,7 +193,7 @@ type createReq struct {
 	Chunks int    `json:"chunks"`
 	Pinned bool   `json:"pinned"`
 	Folder string `json:"folder,omitempty"` // files only
-	Body   []byte `json:"body,omitempty"` // whole ciphertext when chunks == 1, so small items take one request
+	Body   []byte `json:"body,omitempty"`   // whole ciphertext when chunks == 1, so small items take one request
 }
 
 func (s *Server) createItem(w http.ResponseWriter, r *http.Request) {
