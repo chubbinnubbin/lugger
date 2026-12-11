@@ -192,6 +192,7 @@ type createReq struct {
 	Size   int64  `json:"size"`
 	Chunks int    `json:"chunks"`
 	Pinned bool   `json:"pinned"`
+	Folder string `json:"folder,omitempty"` // files only
 	Body   []byte `json:"body,omitempty"` // whole ciphertext when chunks == 1, so small items take one request
 }
 
@@ -207,7 +208,8 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request) {
 	case !blobs.ValidID(req.ID), !kinds[req.Kind], len(req.Meta) == 0, len(req.Meta) > metaMax,
 		req.Size < 0, req.Chunks < 1, req.Chunks > maxChunks,
 		len(req.Body) > ChunkMax, len(req.Body) > 0 && req.Chunks != 1,
-		(req.Kind == "code" || req.Kind == "note") && req.Chunks != 1:
+		(req.Kind == "code" || req.Kind == "note") && req.Chunks != 1,
+		req.Folder != "" && req.Kind != "file":
 		errJSON(w, http.StatusBadRequest, "bad_item")
 		return
 	}
@@ -223,8 +225,12 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request) {
 		errJSON(w, http.StatusInsufficientStorage, msg)
 		return
 	}
+	if err := s.store.CheckFolder(r.Context(), u.Name, req.Folder); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// The row goes in first (incomplete), so an id that is already taken never has its blob touched.
-	it := &store.Item{ID: req.ID, Kind: req.Kind, Meta: req.Meta, Size: req.Size, Chunks: req.Chunks, Pinned: req.Pinned}
+	it := &store.Item{ID: req.ID, Kind: req.Kind, Meta: req.Meta, Size: req.Size, Chunks: req.Chunks, Pinned: req.Pinned, Folder: req.Folder}
 	if err := s.store.CreateItem(r.Context(), u.Name, it); err != nil {
 		s.fail(w, r, err)
 		return
@@ -414,28 +420,45 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
+// patchItem pins/unpins an item and/or moves a file to another folder ("" = top level).
 func (s *Server) patchItem(w http.ResponseWriter, r *http.Request) {
 	u := userOf(r)
 	var req struct {
-		Pinned *bool `json:"pinned"`
+		Pinned *bool   `json:"pinned"`
+		Folder *string `json:"folder"`
 	}
 	if !readJSON(w, r, 1024, &req) {
 		return
 	}
-	if req.Pinned == nil {
+	if req.Pinned == nil && req.Folder == nil {
 		errJSON(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	if cur, err := s.store.GetItem(r.Context(), u.Name, r.PathValue("id")); err != nil || !s.kindOK(r, cur.Kind) {
+	id := r.PathValue("id")
+	cur, err := s.store.GetItem(r.Context(), u.Name, id)
+	if err != nil || !s.kindOK(r, cur.Kind) {
 		s.fail(w, r, store.ErrNotFound)
 		return
 	}
-	it, err := s.store.SetPinned(r.Context(), u.Name, r.PathValue("id"), *req.Pinned)
-	if err != nil {
-		s.fail(w, r, err)
+	if req.Folder != nil && cur.Kind != "file" {
+		errJSON(w, http.StatusBadRequest, "bad_folder")
 		return
 	}
-	s.audit(r, "item.pin", it.ID, strconv.FormatBool(*req.Pinned))
+	it := cur
+	if req.Folder != nil && *req.Folder != cur.Folder {
+		if it, err = s.store.MoveItem(r.Context(), u.Name, id, *req.Folder); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.audit(r, "item.move", id, *req.Folder)
+	}
+	if req.Pinned != nil {
+		if it, err = s.store.SetPinned(r.Context(), u.Name, id, *req.Pinned); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.audit(r, "item.pin", it.ID, strconv.FormatBool(*req.Pinned))
+	}
 	s.hub.Publish(u.Name, Event{Op: "upsert", ID: it.ID, Kind: it.Kind})
 	writeJSON(w, http.StatusOK, it)
 }

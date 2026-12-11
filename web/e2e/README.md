@@ -6,4 +6,6 @@ user via the `X-authentik-username` header, so runs don't interfere.
 ```bash
 cd web/e2e && npm i playwright && npx playwright install chromium firefox webkit
 for e in chromium firefox webkit; do node e2e.mjs $e; done
+node seed.mjs   # vault for user ada, used by the scripts below
+cp ../../bin/lugger lugger-cli && node tokens.mjs && node storage.mjs && node phone.mjs && node android.mjs
 ```

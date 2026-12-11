@@ -25,7 +25,7 @@ await per.locator('select').selectOption({ label: 'MB' });
 await p.getByRole('button', { name: 'Save', exact: true }).click();
 await p.getByText('Storage limits saved').last().waitFor();
 ok(true, 'saved 100 MB per person');
-// ada already stores ~72 MB; give ada a custom 120 MB via the People table
+// give ada a custom 120 MB via the People table
 const tr = p.locator('tr', { hasText: 'ada' });
 await tr.locator('select').first().selectOption('custom');
 await tr.locator('.size-input input[type=number]').fill('120');
@@ -39,7 +39,7 @@ ok(/of 120/.test(await tr.textContent()), 'ada shows "of 120 MB"');
 await p.goto(`${BASE}/#file`);
 await p.locator('.usage-bar').waitFor();
 ok(/of 120/.test(await p.locator('.usage-bar').textContent()), 'Files shows usage of 120 MB');
-writeFileSync('fifty.bin', randomBytes(50 * 1024 * 1024));
+writeFileSync('fifty.bin', randomBytes(121 * 1024 * 1024)); // more than the whole 120 MB allowance
 await p.locator('.dropzone input[type=file]').setInputFiles('fifty.bin');
 await p.getByText(/won't fit/).waitFor({ timeout: 5000 });
 ok(await p.locator('.upload-row').count() === 0, 'over-allowance upload refused before encrypting');

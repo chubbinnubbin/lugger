@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - 2026-12-11
+Folders in Files.
+
+### New
+- Folders: New folder, open by clicking, a path bar to go back up, rename, move (Move button, the folder menu, or drag a file or folder onto a folder or the path bar) and delete (it tells you how many files go with it). Uploads go into the open folder. Search looks in every folder and shows where each match is. Changes show up live on your other computers.
+- Folder names are encrypted in the browser like file names; the server only knows which folder holds what.
+- API and CLI: `GET/POST /api/folders`, `PATCH`/`DELETE /api/folders/{id}`, `folder` on file create and `PATCH /api/items/{id}`. `lugger api folders | mkdir | mv | mvdir | renamedir | rmdir`, `upload --to <dir>` and `ls --in <dir>`. Tokens need the Files section for folders.
+
+### Changed
+- Files sorts by name (folders first) by default; on phones the size moves under the name so every button fits.
+
 ## 0.3.1 - 2026-12-08
 Android.
 

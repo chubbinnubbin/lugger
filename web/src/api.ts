@@ -28,6 +28,7 @@ export interface ServerItem {
   rev: number;
   created: number;
   updated: number;
+  folder?: string; // files: folder id; missing = top level
 }
 
 export interface Item extends Omit<ServerItem, 'meta'> {
@@ -167,11 +168,97 @@ async function open(s: ServerItem): Promise<Item> {
 }
 
 export async function refreshAll(): Promise<void> {
-  const res = await json<{ items: ServerItem[] }>('GET', '/api/items');
+  const [res] = await Promise.all([json<{ items: ServerItem[] }>('GET', '/api/items'), refreshFolders(false)]);
   const opened = await Promise.all(res.items.map(open));
   items.clear();
   for (const it of opened) items.set(it.id, it);
   emit(null);
+}
+
+// ---- folders (Files) ----
+// A folder's name is encrypted like item meta, with AAD ferry/meta/v1/<id>/folder.
+
+export interface Folder { id: string; parent: string; name: string; created: number; updated: number; broken?: boolean }
+interface ServerFolder { id: string; parent?: string; meta: string; created: number; updated: number }
+
+const folders = new Map<string, Folder>();
+
+async function openFolder(s: ServerFolder): Promise<Folder> {
+  const base = { id: s.id, parent: s.parent || '', created: s.created, updated: s.updated };
+  try {
+    const m = await decryptJSON<{ name: string }>(keys!.enc, fromB64(s.meta), metaAAD(s.id, 'folder'));
+    return { ...base, name: m.name };
+  } catch {
+    return { ...base, name: 'Cannot decrypt', broken: true };
+  }
+}
+
+export async function refreshFolders(notify = true): Promise<void> {
+  const res = await json<{ folders: ServerFolder[] }>('GET', '/api/folders');
+  const opened = await Promise.all(res.folders.map(openFolder));
+  folders.clear();
+  for (const f of opened) folders.set(f.id, f);
+  if (notify) emit('file');
+}
+
+export const folder = (id: string) => folders.get(id);
+export const allFolders = () => [...folders.values()];
+export const subfolders = (parent: string) =>
+  allFolders().filter((f) => f.parent === parent).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+/** The folders from the top down to id (empty for the top level). */
+export function folderTrail(id: string): Folder[] {
+  const out: Folder[] = [];
+  for (let f = folders.get(id); f && out.length < 64; f = folders.get(f.parent)) out.unshift(f);
+  return out;
+}
+export const folderPath = (id: string) => folderTrail(id).map((f) => f.name).join(' / ');
+
+/** True when maybeInside is id or anywhere under it. */
+export function isWithin(maybeInside: string, id: string): boolean {
+  for (let f = folders.get(maybeInside); f; f = folders.get(f.parent)) if (f.id === id) return true;
+  return false;
+}
+
+async function sealFolderName(id: string, name: string) {
+  return toB64(await encryptJSON(keys!.enc, { name }, metaAAD(id, 'folder')));
+}
+
+export async function createFolder(name: string, parent: string): Promise<Folder> {
+  const id = newId();
+  const s = await json<ServerFolder>('POST', '/api/folders', { id, parent, meta: await sealFolderName(id, name) });
+  const f = { id, parent, name, created: s.created, updated: s.updated };
+  folders.set(id, f);
+  emit('file');
+  return f;
+}
+
+export async function renameFolder(f: Folder, name: string): Promise<void> {
+  await json('PATCH', `/api/folders/${f.id}`, { meta: await sealFolderName(f.id, name) });
+  folders.set(f.id, { ...f, name });
+  emit('file');
+}
+
+export async function moveFolder(f: Folder, parent: string): Promise<void> {
+  await json('PATCH', `/api/folders/${f.id}`, { parent });
+  folders.set(f.id, { ...f, parent });
+  emit('file');
+}
+
+/** Deletes a folder, its subfolders and their files. */
+export async function deleteFolder(f: Folder): Promise<{ folders: number; files: number }> {
+  const r = await json<{ folders: number; files: number }>('DELETE', `/api/folders/${f.id}`);
+  const gone = new Set(allFolders().filter((x) => isWithin(x.id, f.id)).map((x) => x.id));
+  for (const id of gone) folders.delete(id);
+  for (const it of list('file')) if (it.folder && gone.has(it.folder)) dropLocal(it.id);
+  emit('file');
+  return r;
+}
+
+export async function moveItem(it: Item, folderId: string): Promise<void> {
+  const s = await json<ServerItem>('PATCH', `/api/items/${it.id}`, { folder: folderId });
+  items.set(it.id, { ...it, folder: s.folder });
+  emit(it.kind, it.id);
 }
 
 async function refreshOne(id: string): Promise<void> {
@@ -255,6 +342,7 @@ export async function streamTo(it: Item, writable: FileSystemWritableFileStream,
 
 export interface UploadOpts {
   pinned?: boolean;
+  folder?: string; // files only
   progress?: (done: number) => void;
   signal?: AbortSignal;
 }
@@ -268,7 +356,7 @@ export async function create(kind: Kind, meta: Meta, data: Blob, opts: UploadOpt
   const plain = me!.chunkPlain;
   const chunks = Math.max(1, Math.ceil(size / plain));
   const metaCT = toB64(await encryptJSON(k, meta, metaAAD(id, kind)));
-  const base = { id, kind, meta: metaCT, size, chunks, pinned: !!opts.pinned };
+  const base = { id, kind, meta: metaCT, size, chunks, pinned: !!opts.pinned, ...(opts.folder ? { folder: opts.folder } : {}) };
   let created: ServerItem;
   if (chunks === 1) {
     const ct = await encrypt(k, await data.arrayBuffer(), chunkAAD(id, 0, 1));
@@ -409,6 +497,9 @@ function handle(e: { op: string; id?: string; kind?: Kind }) {
     case 'resync':
       refreshAll().catch(() => {});
       break;
+    case 'folders':
+      refreshFolders().catch(() => {});
+      break;
     case 'limits':
       loadMe().then(() => emit(null)).catch(() => {});
       break;
@@ -426,6 +517,7 @@ export const onArrival = (fn: (id: string) => void) => { newArrivals.clear(); ne
 
 export function clearCache(): void {
   items.clear();
+  folders.clear();
   bodyCache.clear();
   emit(null);
 }

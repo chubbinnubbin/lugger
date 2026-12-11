@@ -44,14 +44,25 @@ lugger api clip --image shot.png
 lugger api code deploy.yaml       # language from the name
 lugger api note notes.md
 lugger api upload report.pdf big.iso
-lugger api ls [clip|code|note|file] [--json]
+lugger api upload *.pdf --to Taxes/2026   # into a folder (made if missing)
+lugger api ls [clip|code|note|file] [--json] [--in Taxes/2026]
 lugger api cat <id>               # ids can be shortened to a unique prefix
 lugger api get <id> [path]
 lugger api edit <id> new.yaml
 lugger api pin <id> / unpin <id>
 lugger api rm <id>...
 lugger api watch                  # live changes
+
+# folders (Files)
+lugger api folders                # tree with ids
+lugger api mkdir Work/Clients     # makes missing parents too
+lugger api mv <file id> Work      # / = top level
+lugger api mvdir Work/Clients /   # move a folder
+lugger api renamedir Work Office
+lugger api rmdir Office [--force] # --force when it holds anything: deletes the files inside too
 ```
+
+Folders are paths like `Work/Clients` (names are matched exactly) or folder ids (a unique prefix works).
 
 `internal/client` is the Go package behind it, for your own programs.
 
@@ -67,11 +78,17 @@ lugger api watch                  # live changes
 | `POST /api/items` | create: `{id, kind, meta, size, chunks, body?}` (body for single-chunk items) |
 | `PUT /api/items/{id}/chunks/{n}`, `POST /api/items/{id}/complete` | multi-chunk upload (4 MiB plaintext per chunk) |
 | `PUT /api/items/{id}` | replace meta and, for single-chunk items, the body: `{rev, meta, size?, body?}`; 409 if `rev` is stale |
-| `PATCH /api/items/{id}` | `{pinned}` |
+| `PATCH /api/items/{id}` | `{pinned?, folder?}`: pin, or move a file into a folder (`""` = top level) |
 | `DELETE /api/items/{id}`, `DELETE /api/items?kind=` | delete one / clear unpinned |
-| `GET /api/events` | Server-Sent Events: `{op: upsert|delete|resync|limits, id, kind}` |
+| `GET /api/folders` | every folder: `{id, parent, meta, created, updated}` (`parent` missing = top level) |
+| `POST /api/folders` | create: `{id, parent, meta}` |
+| `PATCH /api/folders/{id}` | rename `{meta}` and/or move `{parent}` (`""` = top level); 400 `bad_folder` if it would go inside itself |
+| `DELETE /api/folders/{id}` | delete the folder, its subfolders and every file in them: `{folders, files}` |
+| `GET /api/events` | Server-Sent Events: `{op: upsert|delete|resync|limits|folders, id, kind}` |
 
-Meta is `AES-GCM(JSON, AAD "ferry/meta/v1/<id>/<kind>")`. Ids are 26 lowercase base32 characters
+Meta is `AES-GCM(JSON, AAD "ferry/meta/v1/<id>/<kind>")`. A folder's meta is `{"name": …}` with kind
+`folder`. `POST /api/items` takes an optional `folder` for files. Folders belong to Files: a token
+needs the `file` section to see or change them. Limits: 10,000 folders, 32 levels deep. Ids are 26 lowercase base32 characters
 the client generates. Tokens can't reach the vault, other tokens, settings, profiles or the page.
 
 Behind Traefik, requests with `Authorization: Bearer lgt_…` are routed past the SSO middleware

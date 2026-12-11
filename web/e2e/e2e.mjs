@@ -111,6 +111,50 @@ const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), 
 const got = readFileSync(await dl.path());
 ok(createHash('sha256').update(got).digest('hex') === createHash('sha256').update(big).digest('hex'), 'file round-trips byte for byte (3 encrypted chunks)');
 
+// ---- folders: make, open, upload into, move, rename, live on B, delete ----
+await p.getByRole('button', { name: 'New folder' }).click();
+await p.locator('dialog').getByLabel('Folder name').fill('Projects');
+await p.locator('dialog').getByRole('button', { name: 'Create' }).click();
+await p.locator('tr.folder-row', { hasText: 'Projects' }).waitFor();
+ok(true, 'folder created');
+await q.goto(`${BASE}/#file`);
+await q.locator('tr.folder-row', { hasText: 'Projects' }).waitFor({ timeout: 15000 });
+ok(true, 'folder shows up live on the other computer');
+await p.locator('tr.folder-row').getByRole('button', { name: 'Projects' }).click();
+await p.locator('.crumb[aria-current]', { hasText: 'Projects' }).waitFor();
+writeFileSync('inside.txt', 'in a folder');
+await p.locator('.dropzone input[type=file]').setInputFiles('inside.txt');
+await p.locator('td.name', { hasText: 'inside.txt' }).waitFor({ timeout: 20000 });
+ok(!(await p.locator('td.name', { hasText: 'big.bin' }).count()), 'upload lands in the open folder only');
+await p.locator('.crumb', { hasText: 'Files' }).click();
+ok(await p.locator('td.name', { hasText: 'inside.txt' }).count() === 0 && await p.locator('td.name', { hasText: 'big.bin' }).count() === 1, 'top level shows its own files');
+// move big.bin into Projects with the Move button
+await p.locator('tr', { hasText: 'big.bin' }).getByRole('button', { name: 'Move to folder' }).click();
+await p.locator('.menu-item', { hasText: 'Projects' }).click();
+await p.locator('td.name', { hasText: 'big.bin' }).waitFor({ state: 'detached' });
+ok((await p.locator('tr.folder-row', { hasText: 'Projects' }).textContent()).includes('2 files'), 'file moved into folder (folder shows 2 files)');
+// search finds files in folders and shows where they are
+await p.locator('.files-view input.search').fill('inside');
+ok((await p.locator('tr', { hasText: 'inside.txt' }).textContent()).includes('Projects'), 'search finds files inside folders, with their path');
+await p.locator('.files-view input.search').fill('');
+// rename
+await p.locator('tr.folder-row', { hasText: 'Projects' }).getByRole('button', { name: 'Folder actions' }).click();
+await p.locator('.menu-item', { hasText: 'Rename' }).click();
+await p.locator('dialog').getByLabel('Folder name').fill('Work');
+await p.locator('dialog').getByRole('button', { name: 'Save' }).click();
+await p.locator('tr.folder-row', { hasText: 'Work' }).waitFor();
+await q.locator('tr.folder-row', { hasText: 'Work' }).waitFor({ timeout: 15000 });
+ok(true, 'rename shows on both computers');
+await p.screenshot({ path: `${out}/files-folders.png` });
+// delete takes the files with it
+await p.locator('tr.folder-row', { hasText: 'Work' }).getByRole('button', { name: 'Folder actions' }).click();
+await p.locator('.menu-item', { hasText: 'Delete' }).click();
+ok((await p.locator('dialog').textContent()).includes('2 files'), 'delete warns how many files go with it');
+await p.locator('dialog').getByRole('button', { name: 'Delete' }).click();
+await p.locator('tr.folder-row').waitFor({ state: 'detached' });
+await q.locator('tr.folder-row').waitFor({ state: 'detached', timeout: 15000 });
+ok(await p.locator('.files-view tbody tr').count() === 0, 'folder and its files deleted everywhere');
+
 // ---- server only holds ciphertext ----
 const raw = await p.evaluate(async () => {
   const r = await fetch('/api/items?kind=code', { headers: { 'X-Vault-Token': 'x'.repeat(43) } });

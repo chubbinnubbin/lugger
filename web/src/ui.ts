@@ -66,6 +66,11 @@ const paths: Record<string, string> = {
   key: 'M14 10a4 4 0 1 0-3.5 4L9 16H7v2H5v2H3v-3l6.5-6.5A4 4 0 0 0 14 10z',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
+  folder: 'M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
+  'folder-plus': 'M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 10v6M9 13h6',
+  move: 'M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9 13h6M13 10l3 3-3 3',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  chevron: 'M9 6l6 6-6 6',
   wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M14 16l-2 2 2 2M4 18h5',
 };
 
@@ -167,6 +172,28 @@ export function dialog(title: string, body: Node, actions: { label: string; cls?
   document.body.appendChild(d);
   d.showModal();
   return d;
+}
+
+/** Asks for a name. Resolves to the trimmed text, or null when cancelled. */
+export function promptDialog(title: string, label: string, value = '', ok = 'Save'): Promise<string | null> {
+  return new Promise((resolve) => {
+    let answer: string | null = null;
+    const input = h('input.input', { type: 'text', value, 'aria-label': label, maxlength: 255, autocomplete: 'off', spellcheck: false });
+    const err = h('p.field-error', { role: 'alert' });
+    const check = () => {
+      const v = input.value.trim();
+      err.textContent = !v ? 'Enter a name.' : v.includes('/') ? 'Names can’t contain “/”.' : '';
+      return err.textContent ? null : v;
+    };
+    const d = dialog(title, h('label.field', h('span', label), input, err), [
+      { label: 'Cancel' },
+      { label: ok, cls: 'primary', run: () => { const v = check(); if (v === null) return false; answer = v; } },
+    ]);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); (d.querySelector('.btn.primary') as HTMLButtonElement).click(); } });
+    d.addEventListener('close', () => resolve(answer));
+    input.focus();
+    input.select();
+  });
 }
 
 export function confirmDialog(title: string, text: string, ok = 'Delete', danger = true): Promise<boolean> {

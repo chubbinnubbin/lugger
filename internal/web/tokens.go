@@ -39,7 +39,8 @@ func tokenRouteAllowed(method, path string) bool {
 	switch {
 	case path == "/api/me" || path == "/api/token" || path == "/api/events":
 		return method == http.MethodGet
-	case path == "/api/items" || strings.HasPrefix(path, "/api/items/"):
+	case path == "/api/items" || strings.HasPrefix(path, "/api/items/"),
+		path == "/api/folders" || strings.HasPrefix(path, "/api/folders/"):
 		return true
 	}
 	return false

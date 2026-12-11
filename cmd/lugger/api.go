@@ -24,20 +24,26 @@ Set LUGGER_URL (e.g. https://clip.example.com) and LUGGER_TOKEN (lgt_…), or pu
 ~/.config/lugger/url and ~/.config/lugger/token. Make a token in Settings › API tokens.
 
   lugger api whoami                       who the token belongs to and what it may do
-  lugger api ls [clip|code|note|file]     list items (--json for machine output)
+  lugger api ls [clip|code|note|file]     list items (--json for machine output; --in dir for one folder)
   lugger api cat <id>                     print an item's contents
   lugger api get <id> [path]              save an item to a file (default: its own name)
   lugger api clip [text]                  send text to the clipboard (stdin if no text)
   lugger api clip --image <file>          send an image to the clipboard
   lugger api code <file|-> [--name n]     save a snippet (language from the name)
   lugger api note <file|->                save a note
-  lugger api upload <file>...             add files to Files
+  lugger api upload <file>... [--to dir]  add files to Files (--to creates the folder if needed)
+  lugger api folders                      show the folder tree with ids
+  lugger api mkdir <dir>                  make a folder (and any missing parents), e.g. Work/2026
+  lugger api mv <id> <dir|/>              move a file into a folder (/ = top level)
+  lugger api mvdir <dir> <dir|/>          move a folder inside another
+  lugger api renamedir <dir> <new name>   rename a folder
+  lugger api rmdir <dir> [--force]        delete a folder; --force if it holds files or folders
   lugger api edit <id> <file|->           replace a snippet, note or text clip
   lugger api rm <id>...                   delete
   lugger api pin|unpin <id>               pin or unpin
   lugger api watch                        print changes as they happen
 
-Ids may be shortened to any unique prefix.
+Ids may be shortened to any unique prefix. Folders are paths like Work/2026, or folder ids.
 `
 
 func apiMain(args []string) int {
@@ -170,13 +176,39 @@ func runAPI(ctx context.Context, c *client.Client, cmd string, args []string) er
 		return nil
 
 	case "ls", "list":
+		in, args := flag(args, "--in")
 		kind := ""
 		if len(args) > 0 {
 			kind = args[0]
 		}
+		if in != "" {
+			kind = "file"
+		}
 		items, err := c.List(ctx, kind)
 		if err != nil {
 			return err
+		}
+		// Folder paths only when the token can see files (folders belong to Files).
+		var tree *client.Tree
+		if kind == "" || kind == "file" {
+			if fs, err := c.Folders(ctx); err == nil {
+				tree = client.NewTree(fs)
+			} else if in != "" {
+				return err
+			}
+		}
+		if in != "" {
+			want, err := tree.Find(in)
+			if err != nil {
+				return err
+			}
+			kept := items[:0]
+			for _, it := range items {
+				if it.Folder == want {
+					kept = append(kept, it)
+				}
+			}
+			items = kept
 		}
 		if asJSON {
 			return json.NewEncoder(os.Stdout).Encode(items)
@@ -188,7 +220,11 @@ func runAPI(ctx context.Context, c *client.Client, cmd string, args []string) er
 			if it.Pinned {
 				pin = " 📌"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s%s\t%s\t%s\n", it.ID[:8], it.Kind, title(it), pin, client.FormatSize(it.Size),
+			name := title(it)
+			if tree != nil && it.Folder != "" {
+				name = tree.Path(it.Folder) + "/" + name
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s%s\t%s\t%s\n", it.ID[:8], it.Kind, name, pin, client.FormatSize(it.Size),
 				time.UnixMilli(it.Updated).Format("2006-01-02 15:04"))
 		}
 		return tw.Flush()
@@ -284,8 +320,24 @@ func runAPI(ctx context.Context, c *client.Client, cmd string, args []string) er
 		return printed(c.Create(ctx, cmd, m, bytes.NewReader(b), int64(len(b)), false))
 
 	case "upload":
+		to, args := flag(args, "--to")
 		if len(args) == 0 {
-			return errors.New("usage: lugger api upload <file>...")
+			return errors.New("usage: lugger api upload <file>... [--to dir]")
+		}
+		folder := ""
+		if strings.Trim(to, "/ ") != "" {
+			t, err := tree(ctx, c)
+			if err != nil {
+				return err
+			}
+			if folder, err = t.Find(to); err != nil {
+				if !errors.Is(err, client.ErrNoFolder) {
+					return err
+				}
+				if folder, err = c.MkdirAll(ctx, t, to); err != nil {
+					return err
+				}
+			}
 		}
 		for _, p := range args {
 			f, err := os.Open(p)
@@ -301,7 +353,7 @@ func runAPI(ctx context.Context, c *client.Client, cmd string, args []string) er
 			if ct == "" {
 				ct = "application/octet-stream"
 			}
-			it, err := c.Create(ctx, "file", client.Meta{Name: filepath.Base(p), Type: ct}, f, st.Size(), false)
+			it, err := c.CreateIn(ctx, "file", client.Meta{Name: filepath.Base(p), Type: ct}, f, st.Size(), false, folder)
 			f.Close()
 			if err != nil {
 				return fmt.Errorf("%s: %w", p, err)
@@ -356,6 +408,144 @@ func runAPI(ctx context.Context, c *client.Client, cmd string, args []string) er
 		}
 		return c.Pin(ctx, it.ID, cmd == "pin")
 
+	case "folders", "tree":
+		t, err := tree(ctx, c)
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			fs := make([]client.Folder, 0, len(t.ByID))
+			for _, f := range t.ByID {
+				fs = append(fs, f)
+			}
+			return json.NewEncoder(os.Stdout).Encode(fs)
+		}
+		if len(t.ByID) == 0 {
+			fmt.Println("no folders yet (make one with `lugger api mkdir <name>`)")
+			return nil
+		}
+		var walk func(parent, indent string)
+		walk = func(parent, indent string) {
+			for _, f := range t.Children(parent) {
+				fmt.Printf("%s  %s%s/\n", f.ID[:8], indent, f.Name)
+				walk(f.ID, indent+"  ")
+			}
+		}
+		walk("", "")
+		return nil
+
+	case "mkdir":
+		if len(args) != 1 || strings.Trim(args[0], "/ ") == "" {
+			return errors.New("usage: lugger api mkdir <dir>")
+		}
+		t, err := tree(ctx, c)
+		if err != nil {
+			return err
+		}
+		id, err := c.MkdirAll(ctx, t, args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s  %s/\n", id[:8], t.Path(id))
+		return nil
+
+	case "mv":
+		if len(args) != 2 {
+			return errors.New("usage: lugger api mv <file id> <dir|/>")
+		}
+		it, err := c.Get(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		t, err := tree(ctx, c)
+		if err != nil {
+			return err
+		}
+		dest, err := findDir(t, args[1])
+		if err != nil {
+			return err
+		}
+		if err := c.MoveItem(ctx, it.ID, dest); err != nil {
+			return err
+		}
+		fmt.Printf("moved %s  %s → /%s\n", it.ID[:8], title(it), t.Path(dest))
+		return nil
+
+	case "mvdir":
+		if len(args) != 2 {
+			return errors.New("usage: lugger api mvdir <dir> <dir|/>")
+		}
+		t, err := tree(ctx, c)
+		if err != nil {
+			return err
+		}
+		src, err := findDir(t, args[0])
+		if err != nil || src == "" {
+			return fmt.Errorf("no folder %q", args[0])
+		}
+		dest, err := findDir(t, args[1])
+		if err != nil {
+			return err
+		}
+		if _, err := c.MoveFolder(ctx, src, dest); err != nil {
+			return err
+		}
+		fmt.Printf("moved %s/ → /%s\n", t.Path(src), t.Path(dest))
+		return nil
+
+	case "renamedir":
+		if len(args) != 2 {
+			return errors.New("usage: lugger api renamedir <dir> <new name>")
+		}
+		t, err := tree(ctx, c)
+		if err != nil {
+			return err
+		}
+		id, err := findDir(t, args[0])
+		if err != nil || id == "" {
+			return fmt.Errorf("no folder %q", args[0])
+		}
+		f, err := c.RenameFolder(ctx, id, args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("renamed %s/ → %s/\n", t.Path(id), f.Name)
+		return nil
+
+	case "rmdir":
+		force, args := has(args, "--force")
+		if len(args) != 1 {
+			return errors.New("usage: lugger api rmdir <dir> [--force]")
+		}
+		t, err := tree(ctx, c)
+		if err != nil {
+			return err
+		}
+		id, err := findDir(t, args[0])
+		if err != nil || id == "" {
+			return fmt.Errorf("no folder %q", args[0])
+		}
+		if !force {
+			if len(t.Children(id)) > 0 {
+				return fmt.Errorf("%s/ has folders in it; add --force to delete it and everything inside", t.Path(id))
+			}
+			files, err := c.List(ctx, "file")
+			if err != nil {
+				return err
+			}
+			for _, it := range files {
+				if it.Folder == id {
+					return fmt.Errorf("%s/ has files in it; add --force to delete it and everything inside", t.Path(id))
+				}
+			}
+		}
+		nf, nfiles, err := c.DeleteFolder(ctx, id)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("deleted %s/ (%d folders, %d files)\n", t.Path(id), nf, nfiles)
+		return nil
+
 	case "watch":
 		fmt.Fprintln(os.Stderr, "watching for changes (Ctrl+C to stop)")
 		return c.Watch(ctx, func(e client.Event) {
@@ -372,6 +562,37 @@ func runAPI(ctx context.Context, c *client.Client, cmd string, args []string) er
 		})
 	}
 	return fmt.Errorf("unknown command %q; see `lugger api help`", cmd)
+}
+
+func tree(ctx context.Context, c *client.Client) (*client.Tree, error) {
+	fs, err := c.Folders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.NewTree(fs), nil
+}
+
+// findDir resolves a folder path or id; "/" and "" are the top level. A short id prefix works too.
+func findDir(t *client.Tree, path string) (string, error) {
+	if strings.Trim(path, "/ ") == "" {
+		return "", nil
+	}
+	if id, err := t.Find(path); err == nil {
+		return id, nil
+	} else if len(path) >= 4 && !strings.Contains(path, "/") {
+		var hit []string
+		for id := range t.ByID {
+			if strings.HasPrefix(id, strings.ToLower(path)) {
+				hit = append(hit, id)
+			}
+		}
+		if len(hit) == 1 {
+			return hit[0], nil
+		}
+		return "", err
+	} else {
+		return "", err
+	}
 }
 
 func firstNonEmpty(ss ...string) string {

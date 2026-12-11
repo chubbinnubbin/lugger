@@ -243,6 +243,9 @@ func (s *Store) ResetUser(ctx context.Context, user string) ([]string, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM items WHERE owner = ?`, user); err != nil {
 		return nil, err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM folders WHERE owner = ?`, user); err != nil {
+		return nil, err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET vault = NULL, vault_token_hash = NULL, vault_updated_at = ? WHERE name = ?`, time.Now().Unix(), user); err != nil {
 		return nil, err
 	}
@@ -263,13 +266,14 @@ type Item struct {
 	Rev       int    `json:"rev"`
 	CreatedAt int64  `json:"created"`
 	UpdatedAt int64  `json:"updated"`
+	Folder    string `json:"folder,omitempty"` // files only; "" = top level
 }
 
-const itemCols = `id, kind, meta, size, chunks, complete, pinned, rev, created_at, updated_at`
+const itemCols = `id, kind, meta, size, chunks, complete, pinned, rev, created_at, updated_at, coalesce(folder, '')`
 
 func scanItem(sc interface{ Scan(...any) error }) (*Item, error) {
 	it := &Item{}
-	err := sc.Scan(&it.ID, &it.Kind, &it.Meta, &it.Size, &it.Chunks, &it.Complete, &it.Pinned, &it.Rev, &it.CreatedAt, &it.UpdatedAt)
+	err := sc.Scan(&it.ID, &it.Kind, &it.Meta, &it.Size, &it.Chunks, &it.Complete, &it.Pinned, &it.Rev, &it.CreatedAt, &it.UpdatedAt, &it.Folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -310,8 +314,8 @@ func (s *Store) GetItem(ctx context.Context, owner, id string) (*Item, error) {
 func (s *Store) CreateItem(ctx context.Context, owner string, it *Item) error {
 	now := time.Now().UnixMilli()
 	it.CreatedAt, it.UpdatedAt, it.Rev = now, now, 1
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO items (id, owner, kind, meta, size, chunks, complete, pinned, rev, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`, it.ID, owner, it.Kind, it.Meta, it.Size, it.Chunks, it.Complete, it.Pinned, now, now)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO items (id, owner, kind, meta, size, chunks, complete, pinned, rev, created_at, updated_at, folder)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, it.ID, owner, it.Kind, it.Meta, it.Size, it.Chunks, it.Complete, it.Pinned, now, now, nullable(it.Folder))
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return ErrExists
 	}

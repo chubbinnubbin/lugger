@@ -66,6 +66,37 @@ const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('tr', { ha
 ok(createHash('sha256').update(readFileSync(await dl.path())).digest('hex') === createHash('sha256').update(big).digest('hex'), 'browser decrypts the CLI-uploaded file');
 cli(token, 'rm', fid);
 
+// folders over the API: the CLI makes them, the browser reads the encrypted names, and back
+const D = 'Reports ' + TAG;
+r = cli(token, 'mkdir', `${D}/2026`);
+ok(r.ok && r.out.includes(`${D}/2026/`), 'CLI mkdir makes nested folders');
+writeFileSync('cli-small.txt', 'folder me ' + TAG);
+r = cli(token, 'upload', 'cli-small.txt', '--to', `${D}/2026`);
+const sid = r.out.split(/\s+/)[0];
+ok(r.ok, 'CLI upload --to a folder');
+r = cli(token, 'ls', '--in', `${D}/2026`);
+ok(r.ok && r.out.includes(`${D}/2026/cli-small.txt`), 'CLI ls --in shows the file with its path');
+await p.goto(`${BASE}/#file`);
+await p.locator('tr.folder-row').getByRole('button', { name: D }).click();
+await p.locator('tr.folder-row').getByRole('button', { name: '2026' }).click();
+await p.locator('td.name', { hasText: 'cli-small.txt' }).waitFor({ timeout: 10000 });
+ok(true, 'browser opens the CLI-made folders and sees the file');
+r = cli(token, 'renamedir', `${D}/2026`, '2027');
+ok(r.ok, 'CLI renamedir');
+await p.locator('.crumb[aria-current]', { hasText: '2027' }).waitFor({ timeout: 10000 });
+ok(true, 'rename shows live in the browser');
+r = cli(token, 'mv', sid, '/');
+ok(r.ok && r.out.includes('→ /'), 'CLI mv a file to the top level');
+r = cli(token, 'rmdir', D);
+ok(!r.ok && r.out.includes('--force'), 'CLI rmdir refuses a non-empty folder without --force');
+r = cli(token, 'rmdir', D, '--force');
+ok(r.ok && r.out.includes('2 folders, 0 files'), 'CLI rmdir --force removes the tree');
+r = cli(token, 'folders');
+ok(r.ok && !r.out.includes(D), 'CLI folders shows it gone');
+await p.locator('.crumb[aria-current]', { hasText: 'Files' }).waitFor({ timeout: 10000 });
+ok(await p.locator('td.name', { hasText: 'cli-small.txt' }).count() === 1, 'browser falls back to the top level, where the moved file is');
+cli(token, 'rm', sid);
+
 // edit to read-only code: writes refused
 await p.goto(`${BASE}/#settings`);
 await p.getByRole('button', { name: 'API tokens' }).click();

@@ -47,6 +47,7 @@ type Item struct {
 	Rev        int    `json:"rev"`
 	Created    int64  `json:"created"`
 	Updated    int64  `json:"updated"`
+	Folder     string `json:"folder,omitempty"` // files: the folder id, "" = top level
 	Unreadable bool   `json:"unreadable,omitempty"`
 }
 
@@ -61,6 +62,7 @@ type serverItem struct {
 	Rev      int    `json:"rev"`
 	Created  int64  `json:"created"`
 	Updated  int64  `json:"updated"`
+	Folder   string `json:"folder"`
 }
 
 // Info is what the server says about the token.
@@ -197,7 +199,7 @@ func NewID() string {
 }
 
 func (c *Client) decryptItem(s serverItem) Item {
-	it := Item{ID: s.ID, Kind: s.Kind, Size: s.Size, Chunks: s.Chunks, Pinned: s.Pinned, Rev: s.Rev, Created: s.Created, Updated: s.Updated}
+	it := Item{ID: s.ID, Kind: s.Kind, Size: s.Size, Chunks: s.Chunks, Pinned: s.Pinned, Rev: s.Rev, Created: s.Created, Updated: s.Updated, Folder: s.Folder}
 	plain, err := c.open(s.Meta, metaAAD(s.ID, s.Kind))
 	if err != nil || json.Unmarshal(plain, &it.Meta) != nil {
 		it.Unreadable = true
@@ -334,6 +336,11 @@ func (c *Client) WriteBody(ctx context.Context, it Item, w io.Writer) error {
 
 // Create encrypts and uploads r (size bytes) as a new item.
 func (c *Client) Create(ctx context.Context, kind string, meta Meta, r io.Reader, size int64, pinned bool) (Item, error) {
+	return c.CreateIn(ctx, kind, meta, r, size, pinned, "")
+}
+
+// CreateIn is Create into a folder (files only; "" = top level).
+func (c *Client) CreateIn(ctx context.Context, kind string, meta Meta, r io.Reader, size int64, pinned bool, folder string) (Item, error) {
 	if meta.Device == "" {
 		meta.Device = c.Device
 	}
@@ -345,6 +352,9 @@ func (c *Client) Create(ctx context.Context, kind string, meta Meta, r io.Reader
 	}
 	metaJSON, _ := json.Marshal(meta)
 	base := map[string]any{"id": id, "kind": kind, "meta": c.seal(metaJSON, metaAAD(id, kind)), "size": size, "chunks": chunks, "pinned": pinned}
+	if folder != "" {
+		base["folder"] = folder
+	}
 	var s serverItem
 	if chunks == 1 {
 		buf, err := io.ReadAll(io.LimitReader(r, plainChunk+1))

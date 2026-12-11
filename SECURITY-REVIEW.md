@@ -4,7 +4,7 @@
 
 | Threat | Control |
 |---|---|
-| Someone reads the server's disk, a backup or the database | Every item body and its metadata (titles, file names, languages) is AES-256-GCM ciphertext made in the browser. The server never receives the passphrase or key. |
+| Someone reads the server's disk, a backup or the database | Every item body and its metadata (titles, file names, languages, folder names) is AES-256-GCM ciphertext made in the browser. The folder tree's shape (which folder is inside which, and which folder holds which file) is visible, not its names. The server never receives the passphrase or key. |
 | Someone with a stolen SSO session (cookie) | Every item API call also needs the **vault token**, which is derived from the vault key (HKDF) and only exists in a browser that unlocked it. The server keeps only its SHA-256. A session alone can't list, read, change or delete anything. It can call "start over" (delete everything), which is audited. |
 | Another container on the `proxy` Docker network forges the user header | Lugger refuses any request without `X-Lugger-Proxy-Secret`, which only Traefik adds (constant-time compare). The container publishes no port. |
 | Server swaps, reorders or truncates encrypted pieces | AES-GCM associated data binds each ciphertext to its item id, kind, chunk number and chunk count. |

@@ -16,7 +16,7 @@ so the server, its database and its backups only ever hold ciphertext.
 | **Code** | Monaco, the editor inside VS Code. Language from the file name (`deploy.yml`) or detected by VS Code's own model; syntax errors flagged for Python, Go, Bash, Rust, Java, C, C++, C#, PHP, Ruby, Lua, YAML, XML, JSON, JavaScript, TypeScript and CSS. Autosaves, and resolves edits made on two computers at once. |
 | **Plugins** | 33 built-in text tools: YAML↔JSON, CSV↔JSON, format/minify JSON and XML, JWT decode, Base64, URL and HTML encoding, hashes, timestamps, sort/dedupe lines, case changes. From the Transform menu, right-click, or `Ctrl+Shift+P`. Add your own with one TypeScript file. |
 | **Notes** | A notepad for long text with Markdown preview. |
-| **Files** | Drag and drop, encrypted 4 MiB chunks, up to 10 GiB a file (configurable), streamed to disk in Chromium browsers. |
+| **Files** | Drag and drop, encrypted 4 MiB chunks, up to 10 GiB a file (configurable), streamed to disk in Chromium browsers. Folders: make, rename, nest, move (drag onto a folder or the path), delete; search looks in every folder. |
 | **API and CLI** | Tokens you can create, scope, rotate and revoke. The same binary is a CLI: `lugger api clip "hi"`, `lugger api upload report.pdf`, `lugger api cat <id>`, still end-to-end encrypted. |
 | **People** | Each SSO user gets their own encrypted space and profile; their look follows them between computers. Admins set storage limits per person and in total. |
 | **Looks** | Five skins (Sightline, Midnight, Paper, Terminal, Nord) in light, dark or match-system, seven accents, four editor themes. |
@@ -27,6 +27,7 @@ Tested in Chrome/Edge, Firefox and Safari (WebKit). Installs as an app: on iPhon
 <img src="docs/screenshots/code.png" width="49%" alt="Code editor with a Python syntax error flagged">
 <img src="docs/screenshots/clipboard.png" width="49%" alt="Clipboard with text and a screenshot">
 </p>
+<p><img src="docs/screenshots/files-folders.png" alt="Files with folders: Projects open, with subfolders and files"></p>
 <p><img src="docs/screenshots/skins.png" alt="The five looks in light and dark"></p>
 <p><img src="docs/screenshots/phone.png" alt="Installed on an iPhone: unlock, home, clipboard, code, notes, files, settings"></p>
 
@@ -76,7 +77,7 @@ For local development: `make dev` serves it at http://127.0.0.1:8099 signed in a
   secret. See [docs/api.md](docs/api.md).
 
 What the server can see: who you are (from SSO), how many items of each kind you have, their sizes
-and timestamps. Details in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+and timestamps, and which folder each file is in (folder names are encrypted). Details in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
 
 ## Repo layout
 

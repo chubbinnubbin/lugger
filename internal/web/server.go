@@ -97,6 +97,10 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PUT /api/items/{id}/chunks/{n}", s.vaulted(s.putChunk))
 	api.HandleFunc("GET /api/items/{id}/chunks/{n}", s.vaulted(s.getChunk))
 	api.HandleFunc("POST /api/items/{id}/complete", s.vaulted(s.completeItem))
+	api.HandleFunc("GET /api/folders", s.vaulted(s.listFolders))
+	api.HandleFunc("POST /api/folders", s.vaulted(s.createFolder))
+	api.HandleFunc("PATCH /api/folders/{id}", s.vaulted(s.patchFolder))
+	api.HandleFunc("DELETE /api/folders/{id}", s.vaulted(s.deleteFolder))
 	api.HandleFunc("GET /api/events", s.vaulted(s.events))
 	api.HandleFunc("GET /api/about", s.about)
 	api.HandleFunc("PUT /api/log-level", s.setLogLevel)
@@ -432,6 +436,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		errJSON(w, http.StatusConflict, "changed_elsewhere")
 	case errors.Is(err, store.ErrExists):
 		errJSON(w, http.StatusConflict, "exists")
+	case errors.Is(err, store.ErrBadParent):
+		errJSON(w, http.StatusBadRequest, "bad_folder")
+	case errors.Is(err, store.ErrTooMany):
+		errJSON(w, http.StatusUnprocessableEntity, "too_many_folders")
 	case errors.Is(err, context.Canceled):
 	default:
 		s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
