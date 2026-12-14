@@ -155,6 +155,43 @@ await p.locator('tr.folder-row').waitFor({ state: 'detached' });
 await q.locator('tr.folder-row').waitFor({ state: 'detached', timeout: 15000 });
 ok(await p.locator('.files-view tbody tr').count() === 0, 'folder and its files deleted everywhere');
 
+// ---- multi-select: select all, shift-range, bulk move, rename, bulk delete ----
+for (const n of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(n, `file ${n}`);
+await p.locator('.dropzone input[type=file]').setInputFiles(['a.txt', 'b.txt', 'c.txt']);
+await p.locator('td.name', { hasText: 'c.txt' }).waitFor({ timeout: 20000 });
+await p.locator('td.name', { hasText: 'a.txt' }).waitFor({ timeout: 20000 });
+await p.locator('td.name', { hasText: 'b.txt' }).waitFor({ timeout: 20000 });
+await p.getByRole('button', { name: 'New folder' }).click();
+await p.locator('dialog').getByLabel('Folder name').fill('Batch');
+await p.locator('dialog').getByRole('button', { name: 'Create' }).click();
+await p.locator('tr.folder-row', { hasText: 'Batch' }).waitFor();
+await p.getByLabel('Select all').check();
+ok(/3 files, 1 folder selected/.test(await p.locator('.sel-bar').textContent()), 'select all picks every row');
+await p.getByLabel('Select all').uncheck();
+ok(await p.locator('.sel-bar').isHidden(), 'unchecking select all clears the selection');
+await p.getByLabel('Select a.txt').check();
+await p.getByLabel('Select b.txt').click({ modifiers: ['Shift'] });
+ok(/2 files selected/.test(await p.locator('.sel-bar').textContent()), 'shift-click selects a range');
+await p.locator('.sel-bar').getByRole('button', { name: 'Move to…' }).click();
+await p.locator('.menu-item', { hasText: 'Batch' }).click();
+await p.locator('td.name', { hasText: 'b.txt' }).waitFor({ state: 'detached' });
+ok((await p.locator('tr.folder-row', { hasText: 'Batch' }).textContent()).includes('2 files') && await p.locator('.sel-bar').isHidden(), 'bulk move puts both files in the folder');
+await p.getByLabel('Select c.txt').check();
+await p.locator('.sel-bar').getByRole('button', { name: 'Rename' }).click();
+await p.locator('dialog').getByLabel('File name').fill('renamed.txt');
+await p.locator('dialog').getByRole('button', { name: 'Save' }).click();
+await p.locator('td.name', { hasText: 'renamed.txt' }).waitFor();
+await q.locator('td.name', { hasText: 'renamed.txt' }).waitFor({ timeout: 15000 });
+ok(true, 'file rename shows on both computers');
+await p.screenshot({ path: `${out}/files-select.png` });
+await p.getByLabel('Select all').check();
+await p.locator('.sel-bar').getByRole('button', { name: 'Delete' }).click();
+ok(/1 file and 1 folder/.test(await p.locator('dialog').textContent()) && /2 more files/.test(await p.locator('dialog').textContent()), 'bulk delete says what goes');
+await p.locator('dialog').getByRole('button', { name: 'Delete' }).click();
+await p.locator('.files-view tbody tr').first().waitFor({ state: 'detached' });
+await q.locator('.files-view tbody tr').first().waitFor({ state: 'detached', timeout: 15000 });
+ok(await p.locator('.files-view tbody tr').count() === 0, 'bulk delete removes everything, on both computers');
+
 // ---- server only holds ciphertext ----
 const raw = await p.evaluate(async () => {
   const r = await fetch('/api/items?kind=code', { headers: { 'X-Vault-Token': 'x'.repeat(43) } });

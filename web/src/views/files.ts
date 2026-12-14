@@ -73,6 +73,25 @@ function pump() {
 }
 
 type SortKey = 'name' | 'size' | 'created';
+type Ref = { kind: 'file' | 'folder'; id: string };
+const refKey = (r: Ref) => `${r.kind}:${r.id}`;
+
+/** Runs fn over things a few at a time; returns how many failed (the first error is shown). */
+async function eachLimited<T>(list: T[], fn: (x: T) => Promise<unknown>, limit = 4): Promise<number> {
+  let next = 0;
+  let failed = 0;
+  let first: unknown;
+  const worker = async () => {
+    while (next < list.length) {
+      const x = list[next++];
+      try { await fn(x); } catch (e) { failed++; first ??= e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker));
+  if (failed) toast(`${failed} failed: ${errorText(first)}`, 'error');
+  return failed;
+}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Folder ids and their total file size and count, including everything nested inside. */
 function folderTotals(): Map<string, { size: number; files: number }> {
@@ -88,13 +107,15 @@ function folderTotals(): Map<string, { size: number; files: number }> {
   return out;
 }
 
-/** Picks a destination folder from a filterable menu. skip hides a folder and everything inside it. */
-function pickFolder(anchor: HTMLElement, current: string, skip: string, go: (id: string) => void) {
+/** Picks a destination folder from a filterable menu. skip hides folders and everything inside them.
+ * current (the folder the things are in now) is left out; null when they come from different folders. */
+function pickFolder(anchor: HTMLElement, current: string | null, skip: Iterable<string>, go: (id: string) => void) {
+  const skipped = new Set(skip);
   const items: MenuItem[] = [];
   if (current !== '') items.push({ label: 'Files (top level)', icon: 'home', run: () => go('') });
   const walk = (parent: string) => {
     for (const f of api.subfolders(parent)) {
-      if (skip && f.id === skip) continue;
+      if (skipped.has(f.id)) continue;
       if (f.id !== current) items.push({ label: api.folderPath(f.id), icon: 'folder', run: () => go(f.id) });
       walk(f.id);
     }
@@ -132,14 +153,26 @@ export default function filesView(): View {
     const b = h('button.th-btn', { type: 'button', on: { click: () => { asc = sort === key ? !asc : key === 'name'; sort = key; render(); } } }, label, h('span.sort'));
     return h('th', { class: cls, 'data-key': key }, b);
   };
-  const table = h('table.table', h('thead', h('tr', th('name', 'Name'), th('size', 'Size', 'num'), th('created', 'Uploaded'), h('th', 'From'), h('th.actions', h('span.sr', 'Actions')))), tbody);
+  const allBox = h('input', { type: 'checkbox', 'aria-label': 'Select all' });
+  const table = h('table.table', h('thead', h('tr', h('th.sel', allBox), th('name', 'Name'), th('size', 'Size', 'num'), th('created', 'Uploaded'), h('th', 'From'), h('th.actions', h('span.sr', 'Actions')))), tbody);
   const emptyEl = h('div.empty', icon('file', 32), h('h2', 'No files yet'), h('p.muted', 'Files you add here are available on all your computers. Use New folder to keep them organised.'));
   const emptyFolder = h('div.empty.small', icon('folder', 28), h('p.muted', 'This folder is empty. Drop files here to add them.'));
   const count = h('span.muted.usage');
+  const tools = h('div.table-tools', newFolder, search);
+  const selCount = h('strong.sel-count');
+  const selSize = h('span.muted');
+  const selDownload = h('button.btn.sm', { type: 'button', 'aria-label': 'Download' }, icon('download'), h('span', 'Download'));
+  const selMove = h('button.btn.sm', { type: 'button', 'aria-label': 'Move to…' }, icon('move'), h('span', 'Move to…'));
+  const selRename = h('button.btn.sm', { type: 'button', 'aria-label': 'Rename' }, icon('edit'), h('span', 'Rename'));
+  const selDelete = h('button.btn.sm.danger', { type: 'button', 'aria-label': 'Delete' }, icon('trash'), h('span', 'Delete'));
+  const selBar = h('div.sel-bar', { role: 'toolbar', 'aria-label': 'Selected items', hidden: true },
+    iconBtn('x', 'Clear selection (Esc)', () => { selected.clear(); render(); }),
+    h('span.sel-label', selCount, selSize),
+    h('div.sel-actions', selDownload, selMove, selRename, selDelete));
   const el = h('div.view.files-view', drop, usage, uploadsHost,
-    h('section.card.table-card', h('div.table-head', crumbs, h('div.table-tools', newFolder, search), count), h('div.table-scroll', table), emptyFolder, emptyEl));
+    h('section.card.table-card', h('div.table-head', crumbs, tools, count, selBar), h('div.table-scroll', table), emptyFolder, emptyEl));
 
-  const open = (id: string) => { setHere(id); search.value = ''; render(); };
+  const open = (id: string) => { setHere(id); search.value = ''; selected.clear(); render(); };
 
   drop.addEventListener('click', (e) => { if (e.target !== input) input.click(); });
   drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
@@ -160,12 +193,13 @@ export default function filesView(): View {
   });
 
   // ---- moving by drag: file and folder rows drag onto folder rows and breadcrumbs ----
-  let dragging: { kind: 'file' | 'folder'; id: string } | null = null;
+  let dragging: Ref[] | null = null;
   const DRAG = 'application/x-lugger';
   function draggable(row: HTMLElement, kind: 'file' | 'folder', id: string) {
     row.draggable = true;
     row.addEventListener('dragstart', (e) => {
-      dragging = { kind, id };
+      // Dragging a selected row moves everything selected with it.
+      dragging = selected.has(refKey({ kind, id })) ? selectedRefs() : [{ kind, id }];
       e.dataTransfer!.setData(DRAG, id);
       e.dataTransfer!.effectAllowed = 'move';
       row.classList.add('dragging');
@@ -173,8 +207,10 @@ export default function filesView(): View {
     row.addEventListener('dragend', () => { dragging = null; row.classList.remove('dragging'); });
   }
   function dropTarget(node: HTMLElement, folderId: string) {
-    const ok = () => !!dragging && (dragging.kind === 'file' ? (api.get(dragging.id)?.folder || '') !== folderId
-      : dragging.id !== folderId && !api.isWithin(folderId, dragging.id) && (api.folder(dragging.id)?.parent || '') !== folderId);
+    const fits = (d: Ref) => d.kind === 'file' ? (api.get(d.id)?.folder || '') !== folderId
+      : d.id !== folderId && !api.isWithin(folderId, d.id) && (api.folder(d.id)?.parent || '') !== folderId;
+    // A folder can't go into itself; otherwise fine as long as something actually moves.
+    const ok = () => !!dragging && dragging.every((d) => d.kind === 'file' || (d.id !== folderId && !api.isWithin(folderId, d.id))) && dragging.some(fits);
     node.addEventListener('dragover', (e) => { if (ok()) { e.preventDefault(); e.stopPropagation(); node.classList.add('drop-over'); } });
     node.addEventListener('dragleave', () => node.classList.remove('drop-over'));
     node.addEventListener('drop', (e) => {
@@ -184,7 +220,8 @@ export default function filesView(): View {
       e.stopPropagation();
       const d = dragging!;
       dragging = null;
-      moveTo(d.kind, d.id, folderId);
+      if (d.length === 1) moveTo(d[0].kind, d[0].id, folderId);
+      else moveMany(d, folderId);
     });
   }
 
@@ -246,6 +283,150 @@ export default function filesView(): View {
     }
   }
 
+  // ---- selection: checkboxes, select all, and actions on everything selected ----
+  const selected = new Set<string>();
+  let visible: Ref[] = [];
+  let lastClicked = '';
+  const selectedRefs = (): Ref[] => visible.filter((r) => selected.has(refKey(r)));
+
+  function toggle(r: Ref, on: boolean, range: boolean) {
+    const k = refKey(r);
+    const from = visible.findIndex((v) => refKey(v) === lastClicked);
+    const to = visible.findIndex((v) => refKey(v) === k);
+    if (range && from >= 0 && to >= 0) {
+      for (const v of visible.slice(Math.min(from, to), Math.max(from, to) + 1)) on ? selected.add(refKey(v)) : selected.delete(refKey(v));
+    } else if (on) selected.add(k);
+    else selected.delete(k);
+    lastClicked = k;
+    render();
+  }
+
+  function checkbox(r: Ref, name: string) {
+    const box = h('input', { type: 'checkbox', 'aria-label': `Select ${name}` });
+    box.checked = selected.has(refKey(r));
+    box.addEventListener('click', (e) => toggle(r, box.checked, e.shiftKey));
+    return h('td.sel', box);
+  }
+
+  allBox.addEventListener('change', () => {
+    if (allBox.checked) for (const r of visible) selected.add(refKey(r));
+    else selected.clear();
+    render();
+  });
+
+  /** Splits the selection; files inside a selected folder are left out (the folder covers them). */
+  function picked() {
+    const refs = selectedRefs();
+    const dirs = refs.filter((r) => r.kind === 'folder').map((r) => api.folder(r.id)!).filter(Boolean);
+    const covered = (folderId: string) => dirs.some((d) => folderId === d.id || api.isWithin(folderId, d.id));
+    const topDirs = dirs.filter((d) => !dirs.some((o) => o.id !== d.id && api.isWithin(d.id, o.id)));
+    const files = refs.filter((r) => r.kind === 'file').map((r) => api.get(r.id)!).filter((it) => it && !(it.folder && covered(it.folder)));
+    return { dirs: topDirs, files };
+  }
+
+  function drawSelection() {
+    const live = new Set(visible.map(refKey));
+    for (const k of [...selected]) if (!live.has(k)) selected.delete(k);
+    const n = selected.size;
+    allBox.checked = n > 0 && n === visible.length;
+    allBox.indeterminate = n > 0 && n < visible.length;
+    allBox.disabled = !visible.length;
+    selBar.hidden = !n;
+    tools.hidden = count.hidden = !!n;
+    if (n) crumbs.hidden = true;
+    if (!n) return;
+    const { dirs, files } = picked();
+    const totals = folderTotals();
+    const size = files.reduce((s, it) => s + it.size, 0) + dirs.reduce((s, d) => s + (totals.get(d.id)?.size || 0), 0);
+    const nf = selectedRefs().filter((r) => r.kind === 'file').length;
+    const nd = n - nf;
+    selCount.textContent = `${[nf ? plural(nf, 'file') : '', nd ? plural(nd, 'folder') : ''].filter(Boolean).join(', ')} selected`;
+    selSize.textContent = size ? ` · ${bytes(size)}` : '';
+    selDownload.disabled = !nf;
+    selDownload.title = nd && nf ? 'Downloads the selected files (not folders)' : nd ? 'Folders can\'t be downloaded yet: open one and select its files' : '';
+    selRename.hidden = n !== 1;
+  }
+
+  async function moveMany(refs: Ref[], dest: string) {
+    const todo = refs.filter((r) => r.kind === 'file' ? (api.get(r.id)?.folder || '') !== dest
+      : (api.folder(r.id)?.parent || '') !== dest && r.id !== dest && !api.isWithin(dest, r.id));
+    if (!todo.length) return;
+    const failed = await eachLimited(todo, (r) => r.kind === 'file' ? api.moveItem(api.get(r.id)!, dest) : api.moveFolder(api.folder(r.id)!, dest));
+    if (todo.length > failed) toast(`Moved ${plural(todo.length - failed, 'item')} to ${dest ? api.folder(dest)?.name : 'Files'}`);
+    selected.clear();
+    render();
+  }
+
+  selMove.addEventListener('click', () => {
+    const refs = selectedRefs();
+    const parents = new Set(refs.map((r) => r.kind === 'file' ? api.get(r.id)?.folder || '' : api.folder(r.id)?.parent || ''));
+    const current = parents.size === 1 ? [...parents][0] : null;
+    pickFolder(selMove, current, refs.filter((r) => r.kind === 'folder').map((r) => r.id), (dest) => moveMany(refs, dest));
+  });
+
+  selDownload.addEventListener('click', async () => {
+    const files = selectedRefs().filter((r) => r.kind === 'file').map((r) => api.get(r.id)!).filter(Boolean);
+    const label = selDownload.querySelector('span')!;
+    selDownload.disabled = true;
+    try {
+      // One at a time: each is decrypted in memory, and browsers allow a run of saves from one click.
+      for (const [i, it] of files.entries()) {
+        label.textContent = `${i + 1} of ${files.length}`;
+        try { saveBlob(await api.body(it), it.meta.name || 'download'); } catch (e) { toast(`${it.meta.name}: ${errorText(e)}`, 'error'); }
+      }
+    } finally {
+      label.textContent = 'Download';
+      selDownload.disabled = false;
+    }
+  });
+
+  selRename.addEventListener('click', async () => {
+    const [r] = selectedRefs();
+    if (!r) return;
+    if (r.kind === 'folder') {
+      const f = api.folder(r.id)!;
+      const name = await promptDialog('Rename folder', 'Folder name', f.name);
+      if (name && name !== f.name) api.renameFolder(f, name).catch((e) => toast(errorText(e), 'error'));
+      return;
+    }
+    renameFile(api.get(r.id)!);
+  });
+
+  async function renameFile(it: api.Item) {
+    const name = await promptDialog('Rename file', 'File name', it.meta.name || '');
+    if (!name || name === it.meta.name) return;
+    try { await api.update(api.get(it.id) || it, { ...it.meta, name }); } catch (e) { toast(errorText(e), 'error'); }
+  }
+
+  selDelete.addEventListener('click', async () => {
+    const { dirs, files } = picked();
+    const totals = folderTotals();
+    const inside = dirs.reduce((s, d) => s + (totals.get(d.id)?.files || 0), 0);
+    const size = files.reduce((s, it) => s + it.size, 0) + dirs.reduce((s, d) => s + (totals.get(d.id)?.size || 0), 0);
+    const what = [files.length ? plural(files.length, 'file') : '', dirs.length ? plural(dirs.length, 'folder') : ''].filter(Boolean).join(' and ');
+    const extra = inside ? ` The folders hold ${plural(inside, 'more file')}.` : '';
+    if (!(await confirmDialog(`Delete ${what}?`, `${what}${size ? ` (${bytes(size)})` : ''} will be deleted on all your computers.${extra}`))) return;
+    selDelete.disabled = true;
+    try {
+      const failed = await eachLimited<Ref>([...dirs.map((d) => ({ kind: 'folder' as const, id: d.id })), ...files.map((it) => ({ kind: 'file' as const, id: it.id }))],
+        async (r) => {
+          if (r.kind === 'folder') { const f = api.folder(r.id); if (f) await api.deleteFolder(f); }
+          else { const it = api.get(r.id); if (it) await api.remove(it); }
+        });
+      const done = dirs.length + files.length - failed;
+      if (done) toast(`Deleted ${plural(done, 'item')}`);
+    } finally {
+      selDelete.disabled = false;
+      selected.clear();
+      if (here && !api.folder(here)) setHere('');
+      render();
+    }
+  });
+
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && selected.size && !(e.target as HTMLElement).closest('input[type=search], dialog')) { selected.clear(); render(); }
+  });
+
   function folderMenu(anchor: HTMLElement, f: api.Folder) {
     menu(anchor, [
       { label: 'Open', icon: 'folder', run: () => open(f.id) },
@@ -253,7 +434,7 @@ export default function filesView(): View {
         const name = await promptDialog('Rename folder', 'Folder name', f.name);
         if (name && name !== f.name) api.renameFolder(f, name).catch((e) => toast(errorText(e), 'error'));
       } },
-      { label: 'Move to…', icon: 'move', run: () => pickFolder(anchor, f.parent, f.id, (dest) => moveTo('folder', f.id, dest)) },
+      { label: 'Move to…', icon: 'move', run: () => pickFolder(anchor, f.parent, [f.id], (dest) => moveTo('folder', f.id, dest)) },
       { label: 'Delete', icon: 'trash', danger: true, run: () => delFolder(f) },
     ]);
   }
@@ -289,7 +470,7 @@ export default function filesView(): View {
     const folderRows = folders.map((f) => {
       const t = totals.get(f.id);
       const more = iconBtn('more', 'Folder actions', () => folderMenu(more, f));
-      const row = h('tr.folder-row',
+      const row = h('tr.folder-row', checkbox({ kind: 'folder', id: f.id }, f.name),
         h('td.name', h('span.file-icon.folder', icon('folder')),
           h('span.name-stack', h('button.link.file-name', { type: 'button', on: { click: () => open(f.id) } }, f.name), where(f.parent),
             h('span.file-meta.muted', t ? `${t.files} file${t.files === 1 ? '' : 's'} · ${bytes(t.size)}` : 'Empty'))),
@@ -297,7 +478,8 @@ export default function filesView(): View {
         h('td', agoEl(f.created)),
         h('td.muted', t ? `${t.files} file${t.files === 1 ? '' : 's'}` : 'Empty'),
         h('td.actions', more));
-      row.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button')) open(f.id); });
+      row.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button, input')) open(f.id); });
+      pickable(row, { kind: 'folder', id: f.id });
       draggable(row, 'folder', f.id);
       dropTarget(row, f.id);
       return row;
@@ -305,19 +487,26 @@ export default function filesView(): View {
     const fileRows = files.map((it) => {
       const dl = h('button.btn.sm', { type: 'button' }, icon('download'), h('span', 'Download'));
       dl.addEventListener('click', () => download(it, dl));
-      const mv = iconBtn('move', 'Move to folder', () => pickFolder(mv, it.folder || '', '', (dest) => moveTo('file', it.id, dest)));
-      const row = h('tr',
+      const mv = iconBtn('move', 'Move to folder', () => pickFolder(mv, it.folder || '', [], (dest) => moveTo('file', it.id, dest)), 'row-move');
+      const more = iconBtn('more', 'File actions', () => menu(more, [
+        { label: 'Rename', icon: 'edit', run: () => renameFile(it) },
+        { label: 'Move to…', icon: 'move', run: () => pickFolder(more, it.folder || '', [], (dest) => moveTo('file', it.id, dest)) },
+        { label: 'Delete', icon: 'trash', danger: true, run: () => del(it) },
+      ]));
+      const row = h('tr', checkbox({ kind: 'file', id: it.id }, it.meta.name || 'Unnamed'),
         h('td.name', h('span.file-icon', icon(it.meta.type?.startsWith('image/') ? 'image' : 'note')),
           h('span.name-stack', h('span.file-name', { 'data-tip': it.meta.name }, it.meta.name || 'Unnamed'), where(it.folder || ''),
             h('span.file-meta.muted', bytes(it.size)))),
         h('td.num', bytes(it.size)),
         h('td', agoEl(it.created)),
         h('td.muted', it.meta.device || ''),
-        h('td.actions', dl, mv, iconBtn('trash', 'Delete', () => del(it))));
+        h('td.actions', dl, mv, more));
+      pickable(row, { kind: 'file', id: it.id });
       draggable(row, 'file', it.id);
       return row;
     });
     tbody.replaceChildren(...folderRows, ...fileRows);
+    visible = [...folders.map((f) => ({ kind: 'folder' as const, id: f.id })), ...files.map((it) => ({ kind: 'file' as const, id: it.id }))];
 
     const all = api.list('file');
     const anything = all.length || api.allFolders().length;
@@ -331,6 +520,21 @@ export default function filesView(): View {
     count.textContent = all.length ? `${all.length} file${all.length === 1 ? '' : 's'} · ${bytes(total)}` : '';
     drawCrumbs();
     drawLimits();
+    drawSelection();
+  }
+
+  /** Marks a selected row, and lets Ctrl/Cmd-click (or Shift-click) on the row itself select it. */
+  function pickable(row: HTMLElement, r: Ref) {
+    const on = selected.has(refKey(r));
+    row.classList.toggle('selected', on);
+    row.setAttribute('aria-selected', String(on));
+    row.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('button, input, a')) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || selected.size) {
+        e.preventDefault();
+        toggle(r, !selected.has(refKey(r)), e.shiftKey);
+      }
+    });
   }
 
   search.addEventListener('input', render);

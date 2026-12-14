@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 - 2026-12-14
+Select many files at once.
+
+### New
+- Files: a checkbox on every file and folder, and Select all in the header. Shift-click selects a range; Ctrl/⌘-click a row toggles it; Esc clears.
+- With anything selected, a bar shows how many and how big, with Download (each selected file), Move to…, Rename (one item) and Delete (says what goes, including files inside folders). Dragging a selected row moves the whole selection.
+- Rename files (the new ⋯ menu on each file, or the selection bar). The new name is encrypted in the browser like before.
+
+### Changed
+- On phones the per-row Move button lives in the ⋯ menu so the checkbox column fits.
+
 ## 0.4.0 - 2026-12-11
 Folders in Files.
 

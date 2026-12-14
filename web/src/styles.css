@@ -486,7 +486,9 @@ a.mini-row:hover { background: var(--active); }
   input, textarea, select, .composer-input, .qp-text, .note-text { font-size: 16px !important; }
   .files-view .table th:nth-child(3), .files-view .table td:nth-child(3),
   .files-view .table th:nth-child(4), .files-view .table td:nth-child(4),
-  .files-view .table th:nth-child(2), .files-view .table td:nth-child(2) { display: none; }
+  .files-view .table th:nth-child(5), .files-view .table td:nth-child(5) { display: none; }
+  .sel-bar .btn span { display: none; }
+  .files-view .table td.actions .row-move { display: none; }
   .files-view .table td.actions .btn span { display: none; }
   .files-view .name { max-width: 56vw; }
   .files-view .file-meta { display: block; }
@@ -564,6 +566,16 @@ button.link.file-name:hover { text-decoration: underline; }
 .folder-row { cursor: default; }
 .table tr.dragging { opacity: .45; }
 .table tr.drop-over td, .crumb.drop-over { background: color-mix(in srgb, var(--hue) 16%, transparent); }
+/* multi-select */
+.table .sel { width: 1%; padding-right: 0; }
+.table .sel input { width: 16px; height: 16px; accent-color: var(--hue); cursor: pointer; vertical-align: middle; }
+.table tbody tr.selected { background: color-mix(in srgb, var(--hue) 9%, transparent); }
+.table tbody tr.selected:hover { background: color-mix(in srgb, var(--hue) 14%, transparent); }
+.sel-bar { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-height: 32px; }
+.sel-bar[hidden] { display: none; }
+.sel-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sel-actions { display: flex; gap: 6px; margin-left: auto; }
+.sel-actions [hidden] { display: none; }
 .empty.small { padding: 28px 16px; }
 .field-error { color: var(--negative); font-size: var(--fs-small); min-height: 1em; margin: 0; }
 @media (max-width: 860px) {
