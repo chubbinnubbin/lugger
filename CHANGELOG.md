@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 - 2026-12-17
+### Fixed
+- Files: leaving Files for another section and coming back opens the top level again, instead of the folder you were last in (search and selection are cleared too). Reloading the page while in Files still stays in the open folder.
+
 ## 0.5.0 - 2026-12-14
 Select many files at once.
 

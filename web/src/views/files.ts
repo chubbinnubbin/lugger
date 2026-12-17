@@ -9,7 +9,7 @@ let uploadsHost: HTMLElement | null = null;
 const queue: Upload[] = [];
 let running = 0;
 
-/** The folder Files has open ('' = top level). Kept for the tab so coming back lands in the same place. */
+/** The folder Files has open ('' = top level). Kept for the tab so a reload stays put; leaving Files resets it. */
 let here = sessionStorage.getItem('lugger.files.folder') || '';
 const setHere = (id: string) => {
   here = id;
@@ -544,6 +544,8 @@ export default function filesView(): View {
   return {
     title: 'Files',
     el,
+    // Coming back to Files from another section starts at the top level, not where you left off.
+    hide: () => { setHere(''); search.value = ''; selected.clear(); render(); },
     destroy: () => { unsub(); uploadsHost = null; },
     paste: (e) => {
       const files = [...(e.clipboardData?.files || [])];

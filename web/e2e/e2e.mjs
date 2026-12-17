@@ -126,6 +126,13 @@ writeFileSync('inside.txt', 'in a folder');
 await p.locator('.dropzone input[type=file]').setInputFiles('inside.txt');
 await p.locator('td.name', { hasText: 'inside.txt' }).waitFor({ timeout: 20000 });
 ok(!(await p.locator('td.name', { hasText: 'big.bin' }).count()), 'upload lands in the open folder only');
+// leaving Files and coming back starts at the top level again
+await p.goto(`${BASE}/#clip`);
+await p.goto(`${BASE}/#file`);
+await p.locator('td.name', { hasText: 'big.bin' }).waitFor();
+ok(!(await p.locator('.crumb[aria-current]', { hasText: 'Projects' }).count()), 'coming back to Files opens the top level');
+await p.locator('tr.folder-row').getByRole('button', { name: 'Projects' }).click();
+await p.locator('.crumb[aria-current]', { hasText: 'Projects' }).waitFor();
 await p.locator('.crumb', { hasText: 'Files' }).click();
 ok(await p.locator('td.name', { hasText: 'inside.txt' }).count() === 0 && await p.locator('td.name', { hasText: 'big.bin' }).count() === 1, 'top level shows its own files');
 // move big.bin into Projects with the Move button
