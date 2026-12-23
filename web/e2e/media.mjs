@@ -107,6 +107,8 @@ for (const f of files) await p.locator('tr', { hasText: f.split('/').pop() }).wa
 
 const dlg = p.locator('dialog.preview');
 // ---- PDF ----
+const sidebarWidth = () => p.locator('.sidebar').evaluate((e) => e.getBoundingClientRect().width);
+const widthBefore = await sidebarWidth();
 await p.locator('button.file-name', { hasText: 'harbour.pdf' }).click();
 await dlg.locator('.pdf-container .page').first().waitFor({ timeout: 30000 });
 await dlg.locator('.textLayer span', { hasText: 'Quarterly figures' }).waitFor({ timeout: 30000 });
@@ -124,6 +126,7 @@ ok(await dlg.locator('.pdf-container .page').first().evaluate((e) => e.getBoundi
 
 // ---- audio, then video, with → (the preview pages through the folder) ----
 await dlg.getByRole('button', { name: 'Close (Esc)' }).click();
+ok(await sidebarWidth() === widthBefore, 'PDF.js styles stay inside the PDF (the app sidebar is unchanged)');
 await p.locator('button.file-name', { hasText: 'tone.wav' }).click();
 const audio = dlg.locator('audio.preview-audio');
 await audio.waitFor();

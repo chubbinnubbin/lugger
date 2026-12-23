@@ -8,7 +8,7 @@ computer a moment later with a Copy button. Code gets a real editor, notes get a
 files go across in encrypted chunks. Everything is encrypted **in the browser** before it leaves,
 so the server, its database and its backups only ever hold ciphertext.
 
-![Home](docs/screenshots/home.png)
+![Home, in dark mode](docs/screenshots/home.png)
 
 | | |
 |---|---|
@@ -27,10 +27,32 @@ so the server, its database and its backups only ever hold ciphertext.
 Tested in Chrome/Edge, Firefox and Safari (WebKit). Installs as an app: on iPhone and iPad use Share › **Add to Home Screen**; on Android, Chrome's **Install app** (then share text and links to Lugger from any app); on desktop Chrome or Edge, the install button in the address bar.
 
 <p>
+<img src="docs/screenshots/clipboard.png" width="49%" alt="Clipboard: text clips and a pasted screenshot, each with Copy and Share link">
 <img src="docs/screenshots/code.png" width="49%" alt="Code editor with a Python syntax error flagged">
-<img src="docs/screenshots/clipboard.png" width="49%" alt="Clipboard with text and a screenshot">
 </p>
-<p><img src="docs/screenshots/files-folders.png" alt="Files with folders: Projects open, with subfolders and files"></p>
+<p>
+<img src="docs/screenshots/notes.png" width="49%" alt="A note in Preview with ticked and unticked task boxes">
+<img src="docs/screenshots/files-folders.png" width="49%" alt="Files with folders">
+</p>
+<p>
+<img src="docs/screenshots/preview-pdf.png" width="49%" alt="A PDF opened in the file preview, with a word found">
+<img src="docs/screenshots/search.png" width="49%" alt="Search everything: a snippet by name and a note by a word inside it">
+</p>
+
+### Share links
+
+Make a link from any file, clip, snippet or note; the person you send it to needs no account.
+The copy is encrypted under a key that lives only in the link.
+
+<p>
+<img src="docs/screenshots/share-dialog.png" width="49%" alt="Share a link: how long it works, how many opens, optional password">
+<img src="docs/screenshots/share-page.png" width="49%" alt="What the other person sees: the snippet, decrypted in their browser">
+</p>
+<p>
+<img src="docs/screenshots/shared-links.png" width="49%" alt="Settings › Shared links: downloads, expiry, copy again or cancel">
+<img src="docs/screenshots/whatsnew.png" width="49%" alt="What's new: plain-language release notes">
+</p>
+
 <p><img src="docs/screenshots/skins.png" alt="The five looks in light and dark"></p>
 <p><img src="docs/screenshots/phone.png" alt="Installed on an iPhone: unlock, home, clipboard, code, notes, files, settings"></p>
 
@@ -76,6 +98,8 @@ For local development: `make dev` serves it at http://127.0.0.1:8099 signed in a
   call (it stores only a hash), so a stolen SSO session alone can't read or delete anything.
 - Every item's contents and metadata (names, titles, languages) are encrypted with associated data
   binding them to the item id, kind and chunk position.
+- **Share links** encrypt a fresh copy under a key that only the link carries, after the `#`, which
+  browsers never send; an optional password is mixed in with PBKDF2. The server stores ciphertext and counts downloads.
 - **API tokens** carry their own wrapped copy of the master key; the server never receives the token
   secret. See [docs/api.md](docs/api.md).
 
@@ -86,11 +110,11 @@ and timestamps, and which folder each file is in (folder names are encrypted). F
 
 ```
 cmd/lugger         serve | healthcheck | version | api (the CLI)
-internal/web       HTTP: auth, API, tokens, live updates (SSE), page, health, storage limits, jobs
+internal/web       HTTP: auth, API, tokens, share links, live updates (SSE), page, health, storage limits, jobs
 internal/store     SQLite (pure Go), numbered migrations, append-only audit log
 internal/blobs     encrypted chunks on disk
 internal/client    Go client used by the CLI
-web/               the page: TypeScript, no framework; Monaco, tree-sitter, plugins, Playwright tests
+web/               the page and the share page: TypeScript, no framework; Monaco, tree-sitter, PDF.js, plugins, Playwright tests
 deploy/            compose file, .env example, install script
 docs/              operations and API
 ```

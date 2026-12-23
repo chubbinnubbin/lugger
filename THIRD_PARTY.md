@@ -12,6 +12,10 @@ Bundled into the page or the binary:
 | [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5 | MPL-2.0 or Apache-2.0 | Sanitising Markdown output |
 | [js-yaml](https://github.com/nodeca/js-yaml) | 5 | MIT | YAML plugins and checks |
 | [Geist / Geist Mono](https://github.com/vercel/geist-font) | | SIL OFL 1.1 (`web/src/fonts/OFL-Geist.txt`) | Fonts |
+| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | 6.5 | Apache-2.0 | PDF previews (loaded only when a PDF is opened) |
+| PDF.js data files under `/pdfjs/`: JBIG2 and OpenJPEG decoders, qcms | | BSD-3-Clause (PDFium), BSD-2-Clause, MIT; licence files alongside | Images and colour profiles inside PDFs |
+| PDF.js standard fonts: Foxit, Liberation Sans | | BSD-3-Clause (PDFium); SIL OFL 1.1; licence files alongside | PDFs that use the 14 standard fonts without embedding them |
+| PDF.js CMaps (Adobe), ICC profile | | BSD-3-Clause; licence files alongside | Chinese, Japanese and Korean text in PDFs |
 | [modernc.org/sqlite](https://gitlab.com/cznic/sqlite) | 1.64 | BSD-3-Clause | Database (pure Go) |
 
 The design tokens follow the author's own app standard (Sightline).

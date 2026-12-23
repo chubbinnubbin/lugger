@@ -186,7 +186,7 @@ function show(sh: PublicShare, key: CryptoKey, meta: ShareMeta) {
     dlBtn.classList.add('primary');
     if (isText(meta)) {
       const text = decodeText(await blob.arrayBuffer());
-      const copy = h('button.btn.sm', { type: 'button' }, icon('copy'), h('span', 'Copy'));
+      const copy = h('button.btn', { type: 'button' }, icon('copy'), h('span', 'Copy'));
       copy.addEventListener('click', async () => { copy.querySelector('span')!.textContent = (await copyText(text)) ? 'Copied' : 'Copy failed'; });
       actions.prepend(copy);
       if (meta.kind === 'note') {

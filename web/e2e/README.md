@@ -10,3 +10,6 @@ for e in chromium firefox webkit; do node e2e.mjs $e && node features.mjs $e && 
 node seed.mjs   # vault for user ada, used by the scripts below
 cp ../../bin/lugger lugger-cli && node tokens.mjs && node storage.mjs && node android.mjs && node phone.mjs   # phone.mjs expects the clip android.mjs shares
 ```
+
+README screenshots (dark mode, Chromium): `node screenshots.mjs` writes them into `docs/screenshots`. Rerun it
+after a release that changes how things look.
