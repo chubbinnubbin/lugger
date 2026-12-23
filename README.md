@@ -20,6 +20,7 @@ so the server, its database and its backups only ever hold ciphertext.
 | **Search** | `Ctrl/⌘+K` finds anything: clips, snippets, notes (inside them too), files and folders, plus commands like New note or a change of look. Enter copies a clip, opens a snippet or note, previews a file. Decrypted in the browser; press `?` for every shortcut. |
 | **API and CLI** | Tokens you can create, scope, rotate and revoke. The same binary is a CLI: `lugger api clip "hi"`, `lugger api upload report.pdf`, `lugger api cat <id>`, still end-to-end encrypted. |
 | **People** | Each SSO user gets their own encrypted space and profile; their look follows them between computers. Admins set storage limits per person and in total. |
+| **What's new** | Release notes in plain words for every version, with a "New in vX" marker after each upgrade until you've read them. |
 | **Looks** | Five skins (Sightline, Midnight, Paper, Terminal, Nord) in light, dark or match-system, seven accents, four editor themes. |
 
 Tested in Chrome/Edge, Firefox and Safari (WebKit). Installs as an app: on iPhone and iPad use Share › **Add to Home Screen**; on Android, Chrome's **Install app** (then share text and links to Lugger from any app); on desktop Chrome or Edge, the install button in the address bar.

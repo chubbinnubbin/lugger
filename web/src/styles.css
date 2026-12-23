@@ -651,3 +651,42 @@ button.link.file-name:hover { text-decoration: underline; }
   .preview-prose { padding: 18px 16px 40px; }
   .shortcut { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* ===================== what's new ===================== */
+.new-pill { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 99px; font-size: 12.5px; font-weight: 650; color: var(--hue); background: color-mix(in srgb, var(--hue) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--hue) 28%, transparent); white-space: nowrap; transition: background var(--t-hover); }
+.new-pill:hover { background: color-mix(in srgb, var(--hue) 16%, var(--surface)); }
+.new-pill[hidden] { display: none; }
+.new-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hue) 22%, transparent); animation: new-pulse 2.4s ease-in-out infinite; }
+@keyframes new-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--hue) 8%, transparent); } }
+.new-badge { margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: var(--hue); color: var(--surface); letter-spacing: 0.02em; }
+.new-badge[hidden] { display: none; }
+.releases-view { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
+.releases-top { display: flex; flex-direction: column; gap: 10px; }
+.releases-find { display: flex; align-items: center; gap: 12px; }
+.releases-find .search { max-width: 420px; }
+.releases { display: flex; flex-direction: column; gap: 14px; }
+.release { padding: 18px 22px 20px; display: flex; flex-direction: column; gap: 8px; }
+.release[hidden] { display: none; }
+.release.latest { box-shadow: var(--shadow-card), 0 0 0 1.5px color-mix(in srgb, var(--hue) 45%, transparent); }
+.release-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.release-head h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.release-summary { font-size: 15px; font-weight: 550; }
+.release-kind { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); }
+.release-kind .icon { color: var(--hue); }
+.release-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; color: var(--muted); line-height: 1.55; }
+.empty-line { padding: 8px 2px; }
+
+@media (max-width: 860px) {
+  .whatsnew-link { display: none !important; }
+  .new-pill { padding: 0 9px; }
+  .new-pill-label { display: none; }
+  .new-pill::after { content: 'New'; }
+  .release { padding: 14px 16px; }
+}
+@media (max-width: 860px) {
+  /* Header buttons go icon-only on phones so the header never scrolls sideways; the label stays for screen readers. */
+  .page-actions { margin-left: 4px; }
+  .page-actions .btn { padding: 0 10px; }
+  .page-actions .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .header-right { gap: 2px; }
+}

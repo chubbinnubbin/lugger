@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - Unreleased
 Find anything, look inside files, and take folders home as a ZIP.
 
 ### New
@@ -9,6 +9,7 @@ Find anything, look inside files, and take folders home as a ZIP.
 - ZIP downloads: a folder's menu has Download as ZIP, and selecting several files or any folder makes the selection's Download one ZIP, folder tree included. Chrome and Edge write it straight to disk as it decrypts (any size, zip64 past 4 GiB); other browsers build it in memory and ask first above 2 GiB.
 - Notes: task lists. `- [ ]` and `- [x]` show as checkboxes in Preview, and ticking one ticks it in the note.
 - `?` shows the keyboard shortcuts.
+- What's new: plain-language release notes for every version (`internal/web/releases.go`, served at `GET /api/releases`), a find box, and a "New in vX" button in the header and New badge in the sidebar until you've opened them. Seen state is kept in the profile, so it follows you between computers. A test keeps the notes in step with this file.
 
 ### Fixed
 - Clipboard: text typed while the previous one was still sending was wiped when that send finished.

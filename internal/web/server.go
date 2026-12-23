@@ -103,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("DELETE /api/folders/{id}", s.vaulted(s.deleteFolder))
 	api.HandleFunc("GET /api/events", s.vaulted(s.events))
 	api.HandleFunc("GET /api/about", s.about)
+	api.HandleFunc("GET /api/releases", s.releases)
 	api.HandleFunc("PUT /api/log-level", s.setLogLevel)
 	api.HandleFunc("GET /api/admin/storage", s.getStorage)
 	api.HandleFunc("PUT /api/admin/storage", s.putStorage)

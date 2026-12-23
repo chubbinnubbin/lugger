@@ -8,7 +8,7 @@ import { detect, langFromName } from './lang';
 import { forgetTexts, openPalette, shortcutsDialog, type PaletteHost } from './palette';
 import type { View } from './views/view';
 
-type Route = 'home' | 'clip' | 'code' | 'note' | 'file' | 'settings';
+type Route = 'home' | 'clip' | 'code' | 'note' | 'file' | 'settings' | 'releases';
 
 const NAV: { route: Route; label: string; icon: string; key: string }[] = [
   { route: 'home', label: 'Home', icon: 'home', key: '1' },
@@ -25,6 +25,7 @@ const loaders: Record<Route, () => Promise<{ default: () => View }>> = {
   note: () => import('./views/notes'),
   file: () => import('./views/files'),
   settings: () => import('./views/settings'),
+  releases: () => import('./views/releases'),
 };
 
 const app = document.getElementById('app')!;
@@ -74,6 +75,7 @@ function showOffline() {
 
 function start() {
   const me = api.meInfo();
+  const newBadge = h('span.new-badge', { hidden: true }, 'New');
   titleEl = h('h1.page-title');
   actionsEl = h('div.page-actions');
   liveDot = h('span.live-dot', { 'data-tip': 'Connecting…' });
@@ -87,6 +89,7 @@ function start() {
     nav,
     quickPaste(),
     h('div.sidebar-foot',
+      h('a.nav-link.whatsnew-link', { href: '#releases', 'data-route': 'releases' }, icon('info', 18), h('span', 'What’s new'), newBadge),
       h('a.nav-link', { href: '#settings', 'data-route': 'settings' }, icon('settings', 18), h('span', 'Settings')),
       h('a.profile-chip', { href: '#settings', 'data-tip': me.email || me.user },
         h('span.avatar', initials(me.displayName || me.user)), h('span.profile-name', me.displayName || me.user), h('span.muted', `v${me.version}`))));
@@ -98,13 +101,24 @@ function start() {
   };
   drawMode();
   onPrefs(drawMode);
+  // After an upgrade: "New in v0.6.0" in the header, and a New badge on What's new, until it's opened.
+  const newPill = h('a.new-pill', { href: '#releases', hidden: true }, h('span.new-dot', { 'aria-hidden': 'true' }), h('span.new-pill-label'));
+  const drawNew = () => {
+    const latest = api.meInfo().notes;
+    const unseen = !!latest && prefs.seenRelease !== latest;
+    newPill.hidden = newBadge.hidden = !unseen;
+    newPill.querySelector('.new-pill-label')!.textContent = `New in v${latest}`;
+    newPill.dataset.tip = `Lugger v${latest}: see what changed`;
+  };
+  onPrefs(drawNew);
   const searchBtn = h('button.btn.search-btn', { type: 'button', 'aria-label': 'Search everything', 'aria-keyshortcuts': 'Control+K Meta+K', on: { click: () => openPalette(paletteHost) } },
     icon('search'), h('span.search-label', 'Search'), h('kbd', `${modKey} K`));
   const header = h('header.header',
-    titleEl, actionsEl, h('div.header-right', searchBtn, liveDot, modeBtn,
+    titleEl, actionsEl, h('div.header-right', newPill, searchBtn, liveDot, modeBtn,
       iconBtn('lock', 'Lock Lugger on this computer', () => lock(true))));
 
   app.replaceChildren(h('div.shell', sidebar, h('div.content', header, main)));
+  drawNew();
 
   api.whenLocked(() => lock(false));
   api.onVaultChanged(() => lock(true, 'Your passphrase was changed on another computer. Unlock again.'));

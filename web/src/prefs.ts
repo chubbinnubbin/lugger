@@ -27,9 +27,10 @@ interface Prefs {
   wordWrap: boolean;
   minimap: boolean;
   noteFont: 'sans' | 'mono';
+  seenRelease: string; // newest release notes this person has opened
 }
 
-const defaults: Prefs = { theme: 'system', skin: 'sightline', palette: 'blue', editorTheme: 'lugger', fontSize: 14, wordWrap: false, minimap: false, noteFont: 'sans' };
+const defaults: Prefs = { theme: 'system', skin: 'sightline', palette: 'blue', editorTheme: 'lugger', fontSize: 14, wordWrap: false, minimap: false, noteFont: 'sans', seenRelease: '' };
 
 function read(): Prefs {
   const p = { ...defaults };

@@ -37,6 +37,27 @@ await p.getByLabel(/I saved it/).check({ timeout: 20000 });
 await p.getByRole('button', { name: 'Open Lugger' }).click();
 await p.locator('.bento').waitFor();
 
+// ---- what's new ----
+const pill = p.locator('.new-pill');
+await pill.waitFor();
+ok(/New in v\d+\.\d+\.\d+/.test(await pill.textContent()), `header says what's new (${await pill.textContent()})`);
+ok(await p.locator('.whatsnew-link .new-badge').isVisible(), 'sidebar What’s new has a New badge');
+await shot('whatsnew-pill');
+await pill.click();
+await p.locator('.release.latest').waitFor();
+ok(await p.locator('.release').count() >= 9, `release notes list every version (${await p.locator('.release').count()})`);
+await shot('whatsnew');
+await p.locator('.releases-find input').fill('folders');
+ok(await p.locator('.release:not([hidden])').count() < await p.locator('.release').count(), 'find narrows the versions');
+await p.locator('.releases-find input').fill('v0.4');
+ok(await p.locator('.release:not([hidden])').count() === 1 && await p.locator('.release:not([hidden]) h2').textContent().then((t) => t.startsWith('v0.4.0')), 'find by version number');
+ok(await pill.isHidden() && await p.locator('.whatsnew-link .new-badge').isHidden(), 'opening it clears New');
+await p.waitForTimeout(1200); // the profile save is debounced
+await p.reload();
+await p.locator('.search-btn').waitFor();
+await p.waitForTimeout(500);
+ok(await pill.isHidden(), 'New stays gone after a reload (kept in the profile)');
+
 // ---- some things to find ----
 await p.goto(`${BASE}/#clip`);
 for (const t of ['ssh deploy@10.10.5.3 -p 2222', 'The wifi password is in the blue folder']) {

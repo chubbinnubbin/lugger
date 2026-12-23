@@ -63,6 +63,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"vault":        vault,
 		"admin":        s.cfg.IsAdmin(u.Name),
 		"version":      s.Version,
+		"notes":        latestNotes(),
 		"chunkPlain":   ChunkPlain,
 		"maxFileBytes": l.MaxFileBytes,
 		"quotaBytes":   s.quotaFor(r.Context(), u.Name),

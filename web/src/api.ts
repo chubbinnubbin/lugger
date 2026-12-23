@@ -44,6 +44,7 @@ export interface Me {
   vault: Vault | null;
   admin: boolean;
   version: string;
+  notes: string; // newest version with release notes
   chunkPlain: number;
   maxFileBytes: number;
   quotaBytes: number;
@@ -102,6 +103,8 @@ export const createVault = (vault: Vault, token: string) => json('PUT', '/api/va
 export const replaceVault = (vault: Vault) => json('PUT', '/api/vault', { vault });
 export const resetVault = () => json('POST', '/api/vault/reset', { confirm: 'DELETE EVERYTHING' });
 export const about = () => json<any>('GET', '/api/about');
+export interface Release { version: string; date: string; summary: string; added?: string[]; changed?: string[]; fixed?: string[] }
+export const releases = () => json<{ running: string; releases: Release[] }>('GET', '/api/releases');
 export const setLogLevel = (level: string) => json('PUT', '/api/log-level', { level });
 
 // ---- profile ----

@@ -85,7 +85,9 @@ export default function settingsView(): View {
       group('This computer', 'Shown next to things you send, so you can tell where they came from.',
       row('Name', 'Only this browser uses it.', name)),
     group('Your storage', '', usageBar(api.usedBytes(), api.meInfo().quotaBytes),
-      row('Largest file', 'Set by an admin in Settings › Storage.', h('strong', bytes(api.meInfo().maxFileBytes)))));
+      row('Largest file', 'Set by an admin in Settings › Storage.', h('strong', bytes(api.meInfo().maxFileBytes)))),
+    group('Lugger', '', row(`Version ${/^\d/.test(m.version) ? 'v' : ''}${m.version}`, 'What this version and each before it added and fixed.',
+      h('a.btn', { href: '#releases' }, icon('info'), h('span', 'What’s new')))));
   }
 
   // ---- plugins ----

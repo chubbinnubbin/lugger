@@ -9,5 +9,5 @@
 - New plugin: add to `web/src/plugins/builtin.ts` or a new file there exporting `plugins`.
 - New look: add a skin block in `web/src/styles.css` (light, dark, and system-dark) and an entry in `SKINS` (`web/src/prefs.ts`).
 - Test in all three engines before a release: see `docs/operations.md` › Browser test.
-- Releases: update CHANGELOG.md, confirm with the user before tagging, end with install commands.
+- Releases: update CHANGELOG.md and add the version's plain-language notes at the top of `Releases` in `internal/web/releases.go` (shown under What's new; a test checks versions and dates match the CHANGELOG), confirm with the user before tagging, end with install commands.
 - Two CI setups: `.forgejo/workflows` (self-hosted Forgejo runner, label vm130; Forgejo ignores .github when .forgejo exists) and `.github/workflows` (GitHub-hosted, public repo so free). A v* tag pushed to GitHub publishes the public release (binaries, GHCR image, SHA256SUMS).

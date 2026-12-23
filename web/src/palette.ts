@@ -205,6 +205,7 @@ function commands(host: PaletteHost, close: () => void): Entry[] {
     ...SKINS.filter(([id]) => id !== prefs.skin).map(([id, name, about]) =>
       ({ ...cmd(`skin:${id}`, 'eye', `Look: ${name}`, `skin theme appearance ${about}`, () => setPref('skin', id)), sub: about })),
     cmd('shortcuts', 'info', 'Keyboard shortcuts', 'keys help hotkeys', () => host.shortcuts()),
+    cmd('releases', 'info', 'What’s new in Lugger', 'release notes changelog version updates', () => host.go('releases')),
     cmd('lock', 'lock', 'Lock Lugger on this computer', 'sign out forget', () => host.lock()),
   ];
 }
