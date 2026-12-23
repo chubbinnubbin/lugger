@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1 - 2026-12-23
+### Fixed
+- Opening a PDF restyled the rest of the app until reload: PDF.js's `pdf_viewer.css` also styles `.sidebar`, `.dialog`, `.loading` and bare `button`. The build now keeps only its viewer rules (`.pdfViewer`, `.textLayer`, `.annotationLayer` and friends), scoped under `.pdf-container` (171 KB → 36 KB). The media browser test checks the sidebar is unchanged after a PDF opens.
+- The PDF.js fonts, decoders and colour profiles now ship with their licence files; `THIRD_PARTY.md` lists them. QuickJS (PDF scripting, never enabled) is no longer copied.
+- Share page: Copy link was smaller than Download.
+
+### Docs
+- README: dark-mode screenshots, a Share links section, and `web/e2e/screenshots.mjs` to regenerate them.
+
 ## 0.7.0 - 2026-12-23
 Share links, and previews for audio, video and PDF.
 

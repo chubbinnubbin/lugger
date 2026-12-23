@@ -20,6 +20,12 @@ type Release struct {
 
 // Releases are the release notes, newest first.
 var Releases = []Release{
+	{Version: "0.7.1", Date: "2026-12-23", Summary: "Small fixes after 0.7.0.",
+		Fixed: []string{
+			"After you opened a PDF, the sidebar, dialogs and buttons elsewhere in Lugger could look slightly off until you reloaded the page.",
+			"On a share link's page, the Copy link button was smaller than Download.",
+		},
+	},
 	{Version: "0.7.0", Date: "2026-12-23", Summary: "Send a file, clip, snippet or note to anyone with a link, and play audio and video or read PDFs right in Files.",
 		Added: []string{
 			"Share links: pick Share link… on a file, clip, snippet or note to get a link anyone can open, no account needed. It stays end-to-end encrypted: the key is part of the link, so the server still can't read it.",
