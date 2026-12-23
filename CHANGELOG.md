@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+Find anything, look inside files, and take folders home as a ZIP.
+
+### New
+- Search everything: `Ctrl/⌘+K` (or `Ctrl/⌘+P`, which also works inside the code editor), or the Search button in the header. It finds clips, snippets, notes, files and folders by name, and words *inside* notes, snippets and text clips. Enter copies a clip, opens a snippet or note, previews a file or opens a folder; Shift+Enter shows a clip on the Clipboard or a file in its folder. Commands live there too: go to a section, New snippet, New note, Upload files, switch mode or look, Lock. Everything is decrypted in the browser and forgotten when Lugger locks.
+- File previews: click a file's name (or double-click its row) to see pictures, text, code, JSON and Markdown (rendered, with a Source view) without downloading. ← and → move through the folder. Copy, Open in Code and Download from the preview.
+- ZIP downloads: a folder's menu has Download as ZIP, and selecting several files or any folder makes the selection's Download one ZIP, folder tree included. Chrome and Edge write it straight to disk as it decrypts (any size, zip64 past 4 GiB); other browsers build it in memory and ask first above 2 GiB.
+- Notes: task lists. `- [ ]` and `- [x]` show as checkboxes in Preview, and ticking one ticks it in the note.
+- `?` shows the keyboard shortcuts.
+
+### Fixed
+- Clipboard: text typed while the previous one was still sending was wiped when that send finished.
+- Previewing or downloading a file uploaded in the same session failed (Chrome) or hung (Safari) if the original file on the computer had since changed or been deleted: the in-memory copy now holds the bytes that were actually sent.
+- Settings › Storage: choosing Custom for someone with no allowance started from a negative size instead of 10 GB.
+
 ## 0.5.1 - 2026-12-17
 ### Fixed
 - Files: leaving Files for another section and coming back opens the top level again, instead of the folder you were last in (search and selection are cleared too). Reloading the page while in Files still stays in the open folder.

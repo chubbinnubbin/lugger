@@ -58,7 +58,9 @@ export default function clipView(): View {
     sendBtn.disabled = true;
     try {
       await sendString(text);
-      input.value = '';
+      // Only clear what was sent: anything typed while it was on its way stays.
+      if (input.value === text) input.value = '';
+      else if (input.value.startsWith(text)) input.value = input.value.slice(text.length).replace(/^\n/, '');
     } finally {
       sendBtn.disabled = false;
       input.focus();

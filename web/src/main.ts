@@ -5,6 +5,7 @@ import { lockScreen } from './views/lock';
 import { debounce, deviceName, errorText, h, icon, iconBtn, modKey, toast } from './ui';
 import { applyTheme, loadProfilePrefs, onPrefs, prefs, setPref, syncPrefsWith } from './prefs';
 import { detect, langFromName } from './lang';
+import { forgetTexts, openPalette, shortcutsDialog, type PaletteHost } from './palette';
 import type { View } from './views/view';
 
 type Route = 'home' | 'clip' | 'code' | 'note' | 'file' | 'settings';
@@ -97,8 +98,10 @@ function start() {
   };
   drawMode();
   onPrefs(drawMode);
+  const searchBtn = h('button.btn.search-btn', { type: 'button', 'aria-label': 'Search everything', 'aria-keyshortcuts': 'Control+K Meta+K', on: { click: () => openPalette(paletteHost) } },
+    icon('search'), h('span.search-label', 'Search'), h('kbd', `${modKey} K`));
   const header = h('header.header',
-    titleEl, actionsEl, h('div.header-right', liveDot, modeBtn,
+    titleEl, actionsEl, h('div.header-right', searchBtn, liveDot, modeBtn,
       iconBtn('lock', 'Lock Lugger on this computer', () => lock(true))));
 
   app.replaceChildren(h('div.shell', sidebar, h('div.content', header, main)));
@@ -120,10 +123,18 @@ function start() {
   receiveShare();
 
   window.addEventListener('hashchange', route);
-  document.addEventListener('keydown', keys);
+  document.addEventListener('keydown', keys, true);
   document.addEventListener('paste', paste);
   route();
 }
+
+/** Opens a section. If it's already open, shows it again so it picks up what it was asked to open. */
+function go(r: string) {
+  if (r === current) views.get(current)?.show?.();
+  else location.hash = `#${r}`;
+}
+
+const paletteHost: PaletteHost = { go, lock: () => lock(true), shortcuts: shortcutsDialog };
 
 async function route() {
   const want = (location.hash.slice(1) || 'home') as Route;
@@ -148,6 +159,24 @@ async function route() {
 }
 
 function keys(e: KeyboardEvent) {
+  if (document.querySelector('dialog[open]')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') e.preventDefault(); // not the print dialog
+    return;
+  }
+  const t = e.target as HTMLElement;
+  const typing = !!t.closest?.('input, textarea, select, [contenteditable], .monaco-editor');
+  // Ctrl/⌘+K searches everything (inside the code editor it stays Monaco's chord key; Ctrl/⌘+P works there).
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'p' || (e.key.toLowerCase() === 'k' && !t.closest?.('.monaco-editor')))) {
+    e.preventDefault();
+    e.stopPropagation();
+    openPalette(paletteHost);
+    return;
+  }
+  if (e.key === '?' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    shortcutsDialog();
+    return;
+  }
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     const n = NAV.find((x) => e.code === `Digit${x.key}`);
     if (n) {
@@ -178,10 +207,12 @@ async function lock(forget: boolean, message?: string) {
   views.clear();
   api.setKeys(null);
   api.clearCache();
+  forgetTexts();
+  document.querySelectorAll('dialog').forEach((d) => d.close());
   if (forget) await forgetKeys(me.user);
   current = null;
   window.removeEventListener('hashchange', route);
-  document.removeEventListener('keydown', keys);
+  document.removeEventListener('keydown', keys, true);
   document.removeEventListener('paste', paste);
   try { await api.loadMe(); } catch { /* keep old */ }
   app.replaceChildren(lockScreen(api.meInfo(), start, message));

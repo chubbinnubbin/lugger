@@ -364,7 +364,7 @@ lugger api cat <id>`), h('p.muted', `${active.length} active of 50 allowed. The 
       h('option', { value: 'default', selected: u.quota === null }, `Default (${def ? bytes(def) : 'no limit'})`),
       h('option', { value: 'none', selected: u.quota === 0 }, 'No limit'),
       h('option', { value: 'custom', selected: !!u.quota }, 'Custom'));
-    const custom = sizeInput(u.quota || 10 << 30, false);
+    const custom = sizeInput(u.quota || 10 * 2 ** 30, false);
     custom.el.hidden = !u.quota;
     const save = h('button.btn.sm', { type: 'button', hidden: true }, 'Save');
     const changed = () => { custom.el.hidden = mode.value !== 'custom'; save.hidden = false; };

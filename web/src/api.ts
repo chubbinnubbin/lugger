@@ -329,6 +329,24 @@ export async function bodyText(it: Item): Promise<string> {
   return (await body(it)).text();
 }
 
+/** The decrypted body piece by piece, in order, fetching up to three pieces ahead. For archives. */
+export async function* bodyChunks(it: Item, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+  const hit = bodyCache.get(it.id);
+  if (hit && hit.rev === it.rev) {
+    yield new Uint8Array(await hit.blob.arrayBuffer());
+    return;
+  }
+  const ahead: Promise<ArrayBuffer>[] = [];
+  let next = 0;
+  const fill = () => { while (next < it.chunks && ahead.length < 3) ahead.push(chunk(it, next++, signal)); };
+  try {
+    for (fill(); ahead.length; fill()) yield new Uint8Array(await ahead.shift()!);
+  } finally {
+    // Stopped early: don't leave rejected fetches unobserved.
+    for (const p of ahead) p.catch(() => {});
+  }
+}
+
 /** Streams a large file to disk chunk by chunk (Edge/Chrome: File System Access). */
 export async function streamTo(it: Item, writable: FileSystemWritableFileStream, progress?: (d: number) => void, signal?: AbortSignal) {
   for (let n = 0; n < it.chunks; n++) {
@@ -358,8 +376,13 @@ export async function create(kind: Kind, meta: Meta, data: Blob, opts: UploadOpt
   const metaCT = toB64(await encryptJSON(k, meta, metaAAD(id, kind)));
   const base = { id, kind, meta: metaCT, size, chunks, pinned: !!opts.pinned, ...(opts.folder ? { folder: opts.folder } : {}) };
   let created: ServerItem;
+  // The bytes actually sent, for the body cache. Not data itself: a File reads from disk each
+  // time, and fails (or hangs, in Safari) once the file there is changed or deleted.
+  const sent: ArrayBuffer[] | null = size <= 8 << 20 ? new Array(chunks) : null;
   if (chunks === 1) {
-    const ct = await encrypt(k, await data.arrayBuffer(), chunkAAD(id, 0, 1));
+    const buf = await data.arrayBuffer();
+    if (sent) sent[0] = buf;
+    const ct = await encrypt(k, buf, chunkAAD(id, 0, 1));
     created = await json<ServerItem>('POST', '/api/items', { ...base, body: toB64(ct) });
     opts.progress?.(1);
   } else {
@@ -370,6 +393,7 @@ export async function create(kind: Kind, meta: Meta, data: Blob, opts: UploadOpt
         if (opts.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
         const n = next++;
         const slice = await data.slice(n * plain, Math.min(size, (n + 1) * plain)).arrayBuffer();
+        if (sent) sent[n] = slice;
         const ct = await encrypt(k, slice, chunkAAD(id, n, chunks));
         for (let attempt = 0; ; attempt++) {
           try {
@@ -393,7 +417,7 @@ export async function create(kind: Kind, meta: Meta, data: Blob, opts: UploadOpt
   }
   const it: Item = { ...created, meta };
   items.set(id, it);
-  if (size <= 8 << 20) remember(id, it.rev, data);
+  if (sent) remember(id, it.rev, new Blob(sent, { type: data.type }));
   emit(kind, id);
   return it;
 }

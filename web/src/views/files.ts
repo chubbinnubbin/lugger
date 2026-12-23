@@ -1,6 +1,8 @@
 // Files: drop files in on one computer, download them on another. Encrypted in 4 MiB chunks.
 import * as api from '../api';
 import { agoEl, bytes, confirmDialog, deviceName, errorText, h, icon, iconBtn, menu, promptDialog, saveBlob, toast, usageBar, type MenuItem } from '../ui';
+import { openPreview } from '../preview';
+import { uniquePath, writeZip, zipSegment, type ZipEntry } from '../zip';
 import type { View } from './view';
 
 interface Upload { file: File; folder: string; ctl: AbortController; row: HTMLElement; bar: HTMLElement; pct: HTMLElement }
@@ -15,6 +17,33 @@ const setHere = (id: string) => {
   here = id;
   try { sessionStorage.setItem('lugger.files.folder', id); } catch { /* private mode */ }
 };
+
+/** Opens Files at a folder (from search). Takes effect when Files is next shown. */
+export function revealFolder(id: string) {
+  setHere(id && api.folder(id) ? id : '');
+  revealed = true;
+}
+let revealed = false;
+
+let chooser: (() => void) | null = null;
+/** Opens the file chooser (from search), once Files is on screen. */
+export function pickFiles() {
+  if (chooser) chooser();
+  else wantPick = true;
+}
+let wantPick = false;
+
+/** Shows a file's preview, with the other files in its folder for ← and →. */
+export function previewFile(it: api.Item) {
+  const inFolder = api.list('file').filter((f) => (f.folder || '') === (it.folder || ''))
+    .sort((a, b) => (a.meta.name || '').localeCompare(b.meta.name || '', undefined, { numeric: true }));
+  openPreview(it, inFolder, openInCode);
+}
+
+async function openInCode(text: string, name: string) {
+  (await import('./code')).openNew(text, name);
+  location.hash = '#code';
+}
 
 /** Starts uploading files into a folder (Clipboard uses the top level for non-images). Two at a time. */
 export function uploadFiles(files: File[], folder = '') {
@@ -71,6 +100,103 @@ function pump() {
     });
   }
 }
+
+/** Everything under the given folders and files as archive entries, keeping the folder tree. */
+function archiveEntries(dirs: api.Folder[], files: api.Item[]): ZipEntry[] {
+  const out: ZipEntry[] = [];
+  const used = new Set<string>();
+  const fileEntry = (it: api.Item, prefix: string): ZipEntry => ({
+    name: uniquePath(prefix + zipSegment(it.meta.name || 'file'), used), size: it.size, mtime: it.created,
+    data: () => api.bodyChunks(it),
+  });
+  const walk = (f: api.Folder, prefix: string) => {
+    const path = uniquePath(`${prefix}${zipSegment(f.name)}/`, used);
+    out.push({ name: path, size: 0, mtime: f.created });
+    for (const it of api.list('file').filter((x) => x.folder === f.id && x.complete !== false)) out.push(fileEntry(it, path));
+    for (const sub of api.subfolders(f.id)) walk(sub, path);
+  };
+  for (const d of dirs) walk(d, '');
+  for (const it of files) out.push(fileEntry(it, ''));
+  return out;
+}
+
+/**
+ * Downloads folders and files as one ZIP, decrypting as it goes. Chrome and Edge write it straight
+ * to disk; other browsers build it in memory first, so very large archives ask before starting.
+ */
+export async function downloadZip(dirs: api.Folder[], files: api.Item[], zipName: string) {
+  const entries = archiveEntries(dirs, files);
+  const total = entries.reduce((s, e) => s + e.size, 0);
+  if (!entries.some((e) => !e.name.endsWith('/'))) {
+    toast('There are no files in there to download.', 'info');
+    return;
+  }
+  const picker = (window as any).showSaveFilePicker;
+  let writable: FileSystemWritableFileStream | null = null;
+  if (picker) {
+    try {
+      const handle = await picker({ suggestedName: zipName, types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] });
+      writable = await handle.createWritable();
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return; // cancelled the save dialog
+      writable = null;
+    }
+  }
+  if (!writable && total > 2 * 1024 ** 3 &&
+    !(await confirmDialog('Download a large ZIP?', `This browser builds the ZIP in memory before saving it, and it holds ${bytes(total)}. Chrome or Edge save big archives straight to disk instead.`, 'Download anyway', false))) return;
+
+  const ctl = new AbortController();
+  const bar = h('div.progress-bar');
+  const pct = h('span.muted', 'Starting…');
+  const row = h('div.upload-row', icon('download'), h('span.upload-name', zipName), h('span.muted', bytes(total)),
+    h('div.progress', bar), pct, iconBtn('x', 'Cancel', () => ctl.abort()));
+  (uploadsHost || document.body).appendChild(row);
+  const started = performance.now();
+  const parts: Uint8Array[] = [];
+  // Small header pieces are gathered up so the disk sees fewer, larger writes.
+  let pending: Uint8Array[] = [];
+  let pendingSize = 0;
+  const flush = async () => {
+    if (!pendingSize) return;
+    const joined = new Uint8Array(pendingSize);
+    let o = 0;
+    for (const p of pending) { joined.set(p, o); o += p.length; }
+    pending = [];
+    pendingSize = 0;
+    await writable!.write(joined);
+  };
+  const sink = async (b: Uint8Array) => {
+    if (!writable) { parts.push(b); return; }
+    if (b.length >= 1 << 20) { await flush(); await writable.write(b as Uint8Array<ArrayBuffer>); return; }
+    pending.push(b.slice());
+    pendingSize += b.length;
+    if (pendingSize >= 1 << 20) await flush();
+  };
+  try {
+    await writeZip(entries, sink, (done) => {
+      bar.style.width = `${((done / Math.max(1, total)) * 100).toFixed(1)}%`;
+      const secs = (performance.now() - started) / 1000;
+      pct.textContent = `${Math.round((done / Math.max(1, total)) * 100)}%${secs > 0.5 ? ` · ${bytes(done / secs)}/s` : ''}`;
+    }, ctl.signal);
+    if (writable) { await flush(); await writable.close(); }
+    else saveBlob(new Blob(parts as BlobPart[], { type: 'application/zip' }), zipName);
+    row.remove();
+    toast(`Saved ${zipName}`);
+  } catch (e) {
+    await writable?.abort().catch(() => {});
+    row.classList.add('failed');
+    pct.textContent = errorText(e);
+    setTimeout(() => row.remove(), 5000);
+    if ((e as Error).name !== 'AbortError') toast(`${zipName}: ${errorText(e)}`, 'error');
+  }
+}
+
+/** Local date and time for archive names: 2026-12-22-17-05. */
+const zipStamp = () => {
+  const d = new Date();
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}-${p2(d.getMinutes())}`;
+};
 
 type SortKey = 'name' | 'size' | 'created';
 type Ref = { kind: 'file' | 'folder'; id: string };
@@ -176,6 +302,8 @@ export default function filesView(): View {
 
   drop.addEventListener('click', (e) => { if (e.target !== input) input.click(); });
   drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  chooser = () => input.click();
+  if (wantPick) { wantPick = false; setTimeout(chooser); }
   input.addEventListener('change', () => { uploadFiles([...(input.files || [])], here); input.value = ''; });
   el.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); drop.classList.add('over'); } });
   el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node)) drop.classList.remove('over'); });
@@ -244,6 +372,7 @@ export default function filesView(): View {
     const name = it.meta.name || 'download';
     btnEl.disabled = true;
     const label = btnEl.querySelector('span');
+    const was = label?.textContent || 'Download';
     const progress = (d: number) => { if (label) label.textContent = `${Math.round(d * 100)}%`; };
     try {
       // Big files on Edge/Chrome stream straight to disk; elsewhere they're assembled in memory.
@@ -259,7 +388,7 @@ export default function filesView(): View {
       toast(`${name}: ${errorText(e)}`, 'error');
     } finally {
       btnEl.disabled = false;
-      if (label) label.textContent = 'Download';
+      if (label) label.textContent = was;
     }
   }
 
@@ -342,8 +471,8 @@ export default function filesView(): View {
     const nd = n - nf;
     selCount.textContent = `${[nf ? plural(nf, 'file') : '', nd ? plural(nd, 'folder') : ''].filter(Boolean).join(', ')} selected`;
     selSize.textContent = size ? ` · ${bytes(size)}` : '';
-    selDownload.disabled = !nf;
-    selDownload.title = nd && nf ? 'Downloads the selected files (not folders)' : nd ? 'Folders can\'t be downloaded yet: open one and select its files' : '';
+    selDownload.querySelector('span')!.textContent = nd || nf > 1 ? 'Download ZIP' : 'Download';
+    selDownload.dataset.tip = nd || nf > 1 ? 'One ZIP with everything selected, folders included' : '';
     selRename.hidden = n !== 1;
   }
 
@@ -365,19 +494,12 @@ export default function filesView(): View {
   });
 
   selDownload.addEventListener('click', async () => {
-    const files = selectedRefs().filter((r) => r.kind === 'file').map((r) => api.get(r.id)!).filter(Boolean);
-    const label = selDownload.querySelector('span')!;
+    const { dirs, files } = picked();
+    if (!dirs.length && files.length === 1) return download(files[0], selDownload);
+    const name = dirs.length === 1 && !files.length ? `${zipSegment(dirs[0].name)}.zip`
+      : here && api.folder(here) ? `${zipSegment(api.folder(here)!.name)}-${zipStamp()}.zip` : `lugger-${zipStamp()}.zip`;
     selDownload.disabled = true;
-    try {
-      // One at a time: each is decrypted in memory, and browsers allow a run of saves from one click.
-      for (const [i, it] of files.entries()) {
-        label.textContent = `${i + 1} of ${files.length}`;
-        try { saveBlob(await api.body(it), it.meta.name || 'download'); } catch (e) { toast(`${it.meta.name}: ${errorText(e)}`, 'error'); }
-      }
-    } finally {
-      label.textContent = 'Download';
-      selDownload.disabled = false;
-    }
+    try { await downloadZip(dirs, files, name); } finally { selDownload.disabled = false; }
   });
 
   selRename.addEventListener('click', async () => {
@@ -434,6 +556,7 @@ export default function filesView(): View {
         const name = await promptDialog('Rename folder', 'Folder name', f.name);
         if (name && name !== f.name) api.renameFolder(f, name).catch((e) => toast(errorText(e), 'error'));
       } },
+      { label: 'Download as ZIP', icon: 'download', run: () => downloadZip([f], [], `${zipSegment(f.name)}.zip`) },
       { label: 'Move to…', icon: 'move', run: () => pickFolder(anchor, f.parent, [f.id], (dest) => moveTo('folder', f.id, dest)) },
       { label: 'Delete', icon: 'trash', danger: true, run: () => delFolder(f) },
     ]);
@@ -489,13 +612,14 @@ export default function filesView(): View {
       dl.addEventListener('click', () => download(it, dl));
       const mv = iconBtn('move', 'Move to folder', () => pickFolder(mv, it.folder || '', [], (dest) => moveTo('file', it.id, dest)), 'row-move');
       const more = iconBtn('more', 'File actions', () => menu(more, [
+        { label: 'Preview', icon: 'eye', run: () => openPreview(it, files, openInCode) },
         { label: 'Rename', icon: 'edit', run: () => renameFile(it) },
         { label: 'Move to…', icon: 'move', run: () => pickFolder(more, it.folder || '', [], (dest) => moveTo('file', it.id, dest)) },
         { label: 'Delete', icon: 'trash', danger: true, run: () => del(it) },
       ]));
       const row = h('tr', checkbox({ kind: 'file', id: it.id }, it.meta.name || 'Unnamed'),
         h('td.name', h('span.file-icon', icon(it.meta.type?.startsWith('image/') ? 'image' : 'note')),
-          h('span.name-stack', h('span.file-name', { 'data-tip': it.meta.name }, it.meta.name || 'Unnamed'), where(it.folder || ''),
+          h('span.name-stack', h('button.link.file-name', { type: 'button', 'data-tip': `Preview ${it.meta.name || ''}`, on: { click: () => openPreview(it, files, openInCode) } }, it.meta.name || 'Unnamed'), where(it.folder || ''),
             h('span.file-meta.muted', bytes(it.size)))),
         h('td.num', bytes(it.size)),
         h('td', agoEl(it.created)),
@@ -503,6 +627,7 @@ export default function filesView(): View {
         h('td.actions', dl, mv, more));
       pickable(row, { kind: 'file', id: it.id });
       draggable(row, 'file', it.id);
+      row.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button, input')) openPreview(it, files, openInCode); });
       return row;
     });
     tbody.replaceChildren(...folderRows, ...fileRows);
@@ -544,9 +669,13 @@ export default function filesView(): View {
   return {
     title: 'Files',
     el,
+    show: () => {
+      if (revealed) { revealed = false; search.value = ''; selected.clear(); }
+      render();
+    },
     // Coming back to Files from another section starts at the top level, not where you left off.
     hide: () => { setHere(''); search.value = ''; selected.clear(); render(); },
-    destroy: () => { unsub(); uploadsHost = null; },
+    destroy: () => { unsub(); uploadsHost = null; chooser = null; },
     paste: (e) => {
       const files = [...(e.clipboardData?.files || [])];
       if (files.length) uploadFiles(files, here);

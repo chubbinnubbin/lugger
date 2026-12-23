@@ -1,0 +1,10 @@
+# Written by the test scripts
+out/
+*.bin
+*.txt
+*.png
+config.json
+readme.md
+lugger-cli
+node_modules
+*.back

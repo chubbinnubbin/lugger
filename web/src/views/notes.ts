@@ -1,12 +1,20 @@
 // Notes: a quiet notepad for long text, with Markdown preview. Autosaves, encrypted.
-import DOMPurify from 'dompurify';
-import { marked } from 'marked';
 import * as api from '../api';
 import { Doc, STATE_LABEL, type SaveState } from '../doc';
+import { renderMarkdown, toggleTask } from '../markdown';
 import { onPrefs, prefs, setPref } from '../prefs';
 import { agoEl, confirmDialog, copyText, deviceName, errorText, h, icon, iconBtn, menu, saveBlob, toast } from '../ui';
 import type { View } from './view';
 import { takeOpen } from './view';
+
+let active: { newNote: () => void } | null = null;
+let wantNew = false;
+
+/** Starts a new note (from search). Happens when Notes is shown, or right away if it is. */
+export function openNewNote() {
+  if (active) active.newNote();
+  else wantNew = true;
+}
 
 const titleOf = (text: string) => (text.split('\n').find((l) => l.trim()) || '').replace(/^#+\s*/, '').trim().slice(0, 120);
 
@@ -17,7 +25,7 @@ export default function notesView(): View {
     h('div.doc-side-head', search, iconBtn('plus', 'New note (Alt+N)', () => newNote(), 'primary')),
     listEl);
 
-  const ta = h('textarea.note-text', { spellcheck: true, placeholder: 'Start typing. The first line is the title. Markdown works: # heading, **bold**, - lists, ``` code.', 'aria-label': 'Note' });
+  const ta = h('textarea.note-text', { spellcheck: true, placeholder: 'Start typing. The first line is the title. Markdown works: # heading, **bold**, - lists, - [ ] tasks, ``` code.', 'aria-label': 'Note' });
   const preview = h('article.note-preview.prose', { hidden: true });
   const stateEl = h('span.save-state');
   const counts = h('span.muted.counts');
@@ -86,9 +94,14 @@ export default function notesView(): View {
   });
 
   function renderPreview() {
-    const html = marked.parse(ta.value || '*Nothing here yet.*', { async: false, gfm: true, breaks: true }) as string;
-    preview.replaceChildren(DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style', 'form', 'input'], FORBID_ATTR: ['style'] }) as DocumentFragment);
-    for (const a of preview.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    // Ticking a box in the preview ticks it in the text, and saves like any other edit.
+    renderMarkdown(preview, ta.value || '*Nothing here yet.*', (i, checked) => {
+      const next = toggleTask(ta.value, i, checked);
+      if (next === ta.value) return;
+      ta.value = next;
+      doc.changed();
+      afterText();
+    });
   }
 
   function mode(m: 'edit' | 'preview') {
@@ -158,7 +171,8 @@ export default function notesView(): View {
   const unsub = api.subscribe((kind) => { if (kind === null || kind === 'note') renderList(); });
   renderList();
   const first = api.list('note')[0];
-  if (first) select(first); else newNote();
+  active = { newNote };
+  if (wantNew) { wantNew = false; newNote(); } else if (first) select(first); else newNote();
 
   const onKey = (e: KeyboardEvent) => {
     if (e.altKey && e.code === 'KeyN' && el.isConnected) { e.preventDefault(); newNote(); }
@@ -172,6 +186,6 @@ export default function notesView(): View {
     show: () => {
       const want = takeOpen('note');
       if (want) select(want); if (ta.hidden === false) ta.focus({ preventScroll: true }); },
-    destroy: () => { doc.destroy(); unsub(); offPrefs(); document.removeEventListener('keydown', onKey); },
+    destroy: () => { active = null; doc.destroy(); unsub(); offPrefs(); document.removeEventListener('keydown', onKey); },
   };
 }
