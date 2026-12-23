@@ -93,6 +93,9 @@ async function call(method: string, path: string, body?: BodyInit | object, sign
 }
 
 const json = async <T>(method: string, path: string, body?: object): Promise<T> => (await call(method, path, body)).json();
+/** For other modules (share links) that talk to the server the same way. */
+export const request = call;
+export const requestJSON = json;
 
 export async function loadMe(): Promise<Me> {
   me = await json<Me>('GET', '/api/me');
@@ -330,6 +333,16 @@ export async function body(it: Item, progress?: (done: number) => void, signal?:
 
 export async function bodyText(it: Item): Promise<string> {
   return (await body(it)).text();
+}
+
+/** Piece n of the decrypted body (from the in-memory copy when there is one). */
+export async function itemChunk(it: Item, n: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const hit = bodyCache.get(it.id);
+  if (hit && hit.rev === it.rev) {
+    const plain = me!.chunkPlain;
+    return hit.blob.slice(n * plain, Math.min(it.size, (n + 1) * plain)).arrayBuffer();
+  }
+  return chunk(it, n, signal);
 }
 
 /** The decrypted body piece by piece, in order, fetching up to three pieces ahead. For archives. */

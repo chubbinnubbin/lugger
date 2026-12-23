@@ -1,23 +1,32 @@
-// Looks inside a file without downloading it: pictures, text and code, Markdown.
+// Looks inside a file without downloading it: pictures, text and code, Markdown, audio, video and PDF.
 // Everything is decrypted here in memory; nothing is written to disk.
 import * as api from './api';
+import { shareDialog } from './sharing';
 import { langFromName } from './lang';
 import { renderMarkdown } from './markdown';
+import type { PdfView } from './pdfview';
 import { agoEl, bytes, copyText, errorText, h, icon, iconBtn, saveBlob, toast } from './ui';
 
 const TEXT_MAX = 2 << 20;   // larger text files show their first 2 MiB
 const IMAGE_MAX = 64 << 20; // pictures larger than this aren't worth decoding in a dialog
 const TEXT_TYPES = /^(text\/|application\/(json|xml|javascript|x-sh|x-yaml|yaml|toml|x-toml|sql|graphql|x-httpd-php|ld\+json|x-ndjson))/;
 const TEXT_EXT = /\.(txt|log|md|markdown|csv|tsv|ini|cfg|conf|env|toml|ya?ml|json|jsonc|xml|svg|html?|css|scss|less|[cm]?[jt]sx?|py|go|rs|rb|php|java|kts?|swift|c|h|cc|cpp|hpp|cs|sh|bash|zsh|ps1|sql|lua|pl|r|dart|scala|tf|hcl|gitignore|dockerfile|properties|srt|vtt)$/i;
+const MEDIA_MAX = 1024 ** 3; // audio and video play from memory, so up to 1 GiB
+const PDF_MAX = 256 << 20;
+const AUDIO = /^audio\/|\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|weba)$/i;
+const VIDEO = /^video\/|\.(mp4|m4v|webm|mov|ogv)$/i;
 const IMAGE_TYPES = /^image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml|x-icon|vnd\.microsoft\.icon)$/;
 
-export type PreviewKind = 'image' | 'text' | 'markdown' | 'none';
+export type PreviewKind = 'image' | 'text' | 'markdown' | 'audio' | 'video' | 'pdf' | 'none';
 
 /** What kind of preview a file gets, from its type and name. */
 export function previewKind(it: api.Item): PreviewKind {
   const type = (it.meta.type || '').toLowerCase();
   const name = (it.meta.name || '').toLowerCase();
   if (IMAGE_TYPES.test(type) && it.size <= IMAGE_MAX) return 'image';
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return it.size <= PDF_MAX ? 'pdf' : 'none';
+  if (VIDEO.test(type) || (!type.startsWith('audio/') && VIDEO.test(name))) return it.size <= MEDIA_MAX ? 'video' : 'none';
+  if (AUDIO.test(type) || AUDIO.test(name)) return it.size <= MEDIA_MAX ? 'audio' : 'none';
   if (/\.(md|markdown)$/.test(name)) return 'markdown';
   if (TEXT_TYPES.test(type) || TEXT_EXT.test(name) || langFromName(name) || /^(dockerfile|makefile|readme|license|changelog)$/i.test(name)) return 'text';
   return 'none';
@@ -50,23 +59,27 @@ export function openPreview(it: api.Item, siblings: api.Item[] = [it], onOpenInC
   const copyBtn = h('button.btn.sm', { type: 'button', hidden: true }, icon('copy'), h('span', 'Copy'));
   const codeBtn = h('button.btn.sm', { type: 'button', hidden: true }, icon('code'), h('span', 'Open in Code'));
   const dlBtn = h('button.btn.sm.primary', { type: 'button' }, icon('download'), h('span', 'Download'));
+  const shareBtn = iconBtn('link', 'Share link', () => shareDialog(list[index]));
   const body = h('div.preview-body');
   const d = h('dialog.preview', { 'aria-label': 'Preview' },
     h('header.preview-head',
       h('div.preview-names', title, sub),
-      h('div.preview-tools', list.length > 1 ? [prev, pos, next] : null, sourceBtn, copyBtn, codeBtn, dlBtn,
+      h('div.preview-tools', list.length > 1 ? [prev, pos, next] : null, sourceBtn, copyBtn, codeBtn, shareBtn, dlBtn,
         iconBtn('x', 'Close (Esc)', () => d.close()))),
     body);
 
+  let pdf: PdfView | null = null;
   const cleanup = () => {
     ctl?.abort();
+    pdf?.destroy();
+    pdf = null;
     if (url) URL.revokeObjectURL(url);
     url = '';
   };
   d.addEventListener('close', () => { cleanup(); d.remove(); });
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // click on the backdrop
   d.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement).closest('input, textarea')) return;
+    if ((e.target as HTMLElement).closest('input, textarea, video, audio, .pdf-container')) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
   });
@@ -128,6 +141,36 @@ export function openPreview(it: api.Item, siblings: api.Item[] = [it], onOpenInC
         const img = h('img.preview-img', { src: url, alt: cur.meta.name || 'Image' });
         img.addEventListener('error', () => { if (!signal.aborted) nothing(cur, 'This picture could not be shown here.'); });
         body.replaceChildren(h('div.preview-stage', img));
+        return;
+      }
+      if (kind === 'audio' || kind === 'video') {
+        const blob = await api.body(cur, progress, signal);
+        if (signal.aborted) return;
+        // Give the player a type it recognises; uploads from some systems have none.
+        url = URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: cur.meta.type || '' }));
+        const el = h(kind, { src: url, controls: true, preload: 'metadata', class: `preview-${kind}` });
+        el.addEventListener('error', () => { if (!signal.aborted) nothing(cur, 'This browser can’t play this format. Download it and open it in another app.'); });
+        body.replaceChildren(h('div.preview-stage', kind === 'audio' ? h('div.preview-audio-box', icon('note', 40), h('div.preview-audio-name', cur.meta.name || ''), el) : el));
+        el.focus();
+        return;
+      }
+      if (kind === 'pdf') {
+        const blob = await api.body(cur, progress, signal);
+        if (signal.aborted) return;
+        body.replaceChildren(h('div.preview-loading', h('span.spinner'), h('span', 'Opening the PDF…')));
+        const view = await (await import('./pdfview')).openPdf(new Uint8Array(await blob.arrayBuffer()), signal).catch((e) => {
+          if (!signal.aborted) nothing(cur, (e as Error)?.name === 'PasswordException' ? 'This PDF has a password. Download it to open it.' : 'This PDF could not be shown here.');
+          return null;
+        });
+        if (!view || signal.aborted) { view?.destroy(); return; }
+        pdf = view;
+        const findIn = h('input.input.pdf-find', { type: 'search', placeholder: 'Find in PDF', 'aria-label': 'Find in PDF' });
+        findIn.addEventListener('input', () => view.find(findIn.value));
+        findIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); view.find(findIn.value, true, e.shiftKey); } });
+        const tools = h('div.pdf-tools',
+          h('span.muted', `${view.pages} page${view.pages === 1 ? '' : 's'}`), h('span.spacer'), findIn,
+          iconBtn('minus', 'Zoom out', () => view.zoom(-1)), iconBtn('plus', 'Zoom in', () => view.zoom(1)), iconBtn('wrap', 'Fit width', () => view.zoom(0)));
+        body.replaceChildren(h('div.pdf-pane', tools, h('div.pdf-stage', view.el)));
         return;
       }
       // Text: read only what's shown. One chunk is 4 MiB, so the first chunk usually covers it.

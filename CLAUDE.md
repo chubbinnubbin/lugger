@@ -5,7 +5,7 @@
 - Crypto labels keep the `ferry/` prefix from the first release (as do the IndexedDB name `ferry`); they are protocol constants, not branding. Never rename them.
 - Token derivation strings (`ferry/token-auth/v1`, `ferry/token-wrap/v1`, `ferry/token/v1/<user>/<id>`) must match in `web/src/crypto.ts` and `internal/client/client.go`; changing them breaks every token.
 - New migrations: add `internal/store/migrations/NNNN_name.sql`; never edit a released one.
-- CSP: no inline scripts or handlers. Styles need `'unsafe-inline'` (Monaco); scripts need `'wasm-unsafe-eval'` (tree-sitter). Nothing else.
+- CSP: no inline scripts or handlers. Styles need `'unsafe-inline'` (Monaco); scripts need `'wasm-unsafe-eval'` (tree-sitter); `media-src 'self' blob:` plays decrypted audio and video. Nothing else.
 - New plugin: add to `web/src/plugins/builtin.ts` or a new file there exporting `plugins`.
 - New look: add a skin block in `web/src/styles.css` (light, dark, and system-dark) and an entry in `SKINS` (`web/src/prefs.ts`).
 - Test in all three engines before a release: see `docs/operations.md` › Browser test.

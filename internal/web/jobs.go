@@ -58,6 +58,8 @@ func (s *Server) hourly(ctx context.Context) {
 		s.hub.PublishAll(Event{Op: "resync"})
 	}
 
+	s.pruneShares(ctx, now)
+
 	// Blob folders with no database row (a crash between steps) are removed after a day.
 	if keep, err := s.store.AllItemIDs(ctx); err == nil {
 		if n, err := s.blobs.Sweep(keep, now.Add(-24*time.Hour)); err == nil && n > 0 {

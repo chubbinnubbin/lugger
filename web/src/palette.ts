@@ -204,6 +204,7 @@ function commands(host: PaletteHost, close: () => void): Entry[] {
       `Mode: switch to ${nextMode === 'system' ? 'match system' : nextMode}`, 'theme dark light appearance', () => setPref('theme', nextMode)),
     ...SKINS.filter(([id]) => id !== prefs.skin).map(([id, name, about]) =>
       ({ ...cmd(`skin:${id}`, 'eye', `Look: ${name}`, `skin theme appearance ${about}`, () => setPref('skin', id)), sub: about })),
+    cmd('shares', 'link', 'Shared links', 'share links public send someone', async () => { (await import('./views/settings')).openSection('shares'); host.go('settings'); }),
     cmd('shortcuts', 'info', 'Keyboard shortcuts', 'keys help hotkeys', () => host.shortcuts()),
     cmd('releases', 'info', 'What’s new in Lugger', 'release notes changelog version updates', () => host.go('releases')),
     cmd('lock', 'lock', 'Lock Lugger on this computer', 'sign out forget', () => host.lock()),

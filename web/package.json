@@ -22,6 +22,7 @@
     "js-yaml": "^5.5.1",
     "marked": "^18.4.1",
     "monaco-editor": "^0.58.0",
+    "pdfjs-dist": "^6.5.438",
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "^0.20.8"
   },

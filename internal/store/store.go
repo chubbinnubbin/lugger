@@ -226,7 +226,7 @@ func (s *Store) ResetUser(ctx context.Context, user string) ([]string, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM items WHERE owner = ?`, user)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM items WHERE owner = ? UNION ALL SELECT id FROM shares WHERE owner = ?`, user, user)
 	if err != nil {
 		return nil, err
 	}
@@ -244,6 +244,9 @@ func (s *Store) ResetUser(ctx context.Context, user string) ([]string, error) {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM folders WHERE owner = ?`, user); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM shares WHERE owner = ?`, user); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET vault = NULL, vault_token_hash = NULL, vault_updated_at = ? WHERE name = ?`, time.Now().Unix(), user); err != nil {
@@ -314,12 +317,20 @@ func (s *Store) GetItem(ctx context.Context, owner, id string) (*Item, error) {
 func (s *Store) CreateItem(ctx context.Context, owner string, it *Item) error {
 	now := time.Now().UnixMilli()
 	it.CreatedAt, it.UpdatedAt, it.Rev = now, now, 1
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO items (id, owner, kind, meta, size, chunks, complete, pinned, rev, created_at, updated_at, folder)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, it.ID, owner, it.Kind, it.Meta, it.Size, it.Chunks, it.Complete, it.Pinned, now, now, nullable(it.Folder))
-	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+	// Items and shares keep their chunks in one blob namespace: an id must be free in both.
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO items (id, owner, kind, meta, size, chunks, complete, pinned, rev, created_at, updated_at, folder)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM shares WHERE id = ?)`,
+		it.ID, owner, it.Kind, it.Meta, it.Size, it.Chunks, it.Complete, it.Pinned, now, now, nullable(it.Folder), it.ID)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return ErrExists
+		}
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrExists
 	}
-	return err
+	return nil
 }
 
 // CompleteItem marks an upload finished.
@@ -415,9 +426,9 @@ func (s *Store) deleteWhere(ctx context.Context, where string, args ...any) ([]s
 	return ids, rows.Err()
 }
 
-// AllItemIDs returns every item id (for removing orphaned blobs).
+// AllItemIDs returns every item and share id (for removing orphaned blobs).
 func (s *Store) AllItemIDs(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM items`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM items UNION ALL SELECT id FROM shares`)
 	if err != nil {
 		return nil, err
 	}
@@ -433,10 +444,10 @@ func (s *Store) AllItemIDs(ctx context.Context) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// UsedBytes is the plaintext size of everything a user stores.
+// UsedBytes is the plaintext size of everything a user stores, share-link copies included.
 func (s *Store) UsedBytes(ctx context.Context, owner string) (int64, error) {
 	var n sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT sum(size) FROM items WHERE owner = ?`, owner).Scan(&n)
+	err := s.DB.QueryRowContext(ctx, `SELECT (SELECT coalesce(sum(size), 0) FROM items WHERE owner = ?) + (SELECT coalesce(sum(size), 0) FROM shares WHERE owner = ?)`, owner, owner).Scan(&n)
 	return n.Int64, err
 }
 
@@ -610,7 +621,7 @@ func (s *Store) SetUserQuota(ctx context.Context, user string, quota *int64) err
 // TotalBytes is the plaintext size of everything stored, all people, unfinished uploads included.
 func (s *Store) TotalBytes(ctx context.Context) (int64, error) {
 	var n sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT sum(size) FROM items`).Scan(&n)
+	err := s.DB.QueryRowContext(ctx, `SELECT (SELECT coalesce(sum(size), 0) FROM items) + (SELECT coalesce(sum(size), 0) FROM shares)`).Scan(&n)
 	return n.Int64, err
 }
 
@@ -626,9 +637,11 @@ type UserUsage struct {
 
 // Usage lists every person with what they store, biggest first.
 func (s *Store) Usage(ctx context.Context) ([]UserUsage, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT u.name, count(i.id), coalesce(sum(i.kind = 'file'), 0), coalesce(sum(i.size), 0), u.quota_bytes, coalesce(u.last_seen_at, 0)
+	rows, err := s.DB.QueryContext(ctx, `SELECT u.name, count(i.id), coalesce(sum(i.kind = 'file'), 0),
+		coalesce(sum(i.size), 0) + (SELECT coalesce(sum(size), 0) FROM shares sh WHERE sh.owner = u.name) AS bytes,
+		u.quota_bytes, coalesce(u.last_seen_at, 0)
 		FROM users u LEFT JOIN items i ON i.owner = u.name
-		GROUP BY u.name ORDER BY coalesce(sum(i.size), 0) DESC, u.name`)
+		GROUP BY u.name ORDER BY bytes DESC, u.name`)
 	if err != nil {
 		return nil, err
 	}

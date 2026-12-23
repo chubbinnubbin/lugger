@@ -46,7 +46,7 @@ export function fromB64(s: string): Uint8Array<ArrayBuffer> {
   return u;
 }
 
-const toB64url = (b: ArrayBuffer | Uint8Array) => toB64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
 
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
@@ -251,4 +251,34 @@ export async function makeTokenMaterial(user: string, master: Uint8Array<ArrayBu
     { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
   const wrapped = await encrypt(wrapKey, master, `ferry/token/v1/${user}/${id}`);
   return { token: `lgt_${id}_${toB64url(secret)}`, auth: toB64url(auth), wrapped: toB64(wrapped) };
+}
+
+// ---- share links ----
+// A link carries a fresh 32-byte secret after the # (browsers never send that part to a server).
+// HKDF turns it, plus PBKDF2 of the password when the link has one, into the AES-GCM key of the
+// shared copy. The owner keeps the secret in owner_meta, encrypted under their own key.
+
+export const shareMetaAAD = (id: string, kind: string) => `ferry/share-meta/v1/${id}/${kind}`;
+export const shareChunkAAD = (id: string, n: number, total: number) => `ferry/share-chunk/v1/${id}/${n}/${total}`;
+
+export function newShareSecret(): Uint8Array<ArrayBuffer> {
+  return crypto.getRandomValues(new Uint8Array(32));
+}
+
+export const toB64url = (b: ArrayBuffer | Uint8Array) => toB64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const fromB64url = (s: string) => fromB64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+
+/** The key a share is encrypted with, from the link's secret and (optionally) a password. */
+export async function shareKey(id: string, secret: Uint8Array<ArrayBuffer>, password = ''): Promise<CryptoKey> {
+  let material = secret;
+  if (password) {
+    const base = await subtle.importKey('raw', te.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode(`ferry/share-pass/v1/${id}`), iterations: PBKDF2_ITERATIONS }, base, 256));
+    material = new Uint8Array(secret.length + bits.length);
+    material.set(secret);
+    material.set(bits, secret.length);
+  }
+  const hk = await subtle.importKey('raw', material, 'HKDF', false, ['deriveKey']);
+  return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: te.encode('ferry/share/v1') }, hk,
+    { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }

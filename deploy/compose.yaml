@@ -47,6 +47,14 @@ services:
       - traefik.http.routers.lugger-sw.entrypoints=web
       - traefik.http.routers.lugger-sw.priority=1000
       - traefik.http.routers.lugger-sw.service=lugger-svc
+      # Share links: the page a link opens, its script and style files, and the encrypted copy.
+      # No sign-in (the person opening it has no account); Lugger still wants the proxy secret,
+      # and the key that decrypts a share is in the link's #fragment, which never reaches a server.
+      - traefik.http.routers.lugger-share.rule=Host(`${LUGGER_HOST}`) && (PathPrefix(`/s/`) || PathPrefix(`/api/s/`) || PathPrefix(`/assets/`))
+      - traefik.http.routers.lugger-share.entrypoints=web
+      - traefik.http.routers.lugger-share.priority=1000
+      - traefik.http.routers.lugger-share.service=lugger-svc
+      - traefik.http.routers.lugger-share.middlewares=lugger-proxy
 
 networks:
   proxy:

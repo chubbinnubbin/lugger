@@ -690,3 +690,55 @@ button.link.file-name:hover { text-decoration: underline; }
   .page-actions .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .header-right { gap: 2px; }
 }
+
+/* ---- share links: the dialog, Settings › Shared links, and the public page (/s/<id>) ---- */
+.share-dialog { width: min(500px, calc(100vw - 32px)); }
+.share-form { display: flex; flex-direction: column; gap: 12px; }
+.share-form .select { width: 100%; }
+.share-progress { display: flex; flex-direction: column; gap: 6px; }
+.share-link-row { display: flex; gap: 8px; }
+.share-link-row .input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+.share-list { display: flex; flex-direction: column; }
+.share-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }
+.share-row:first-child { border-top: 0; }
+.share-icon { display: inline-flex; color: var(--muted); }
+.share-text { min-width: 0; }
+.share-name { font-weight: 600; display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.share-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .share-row { grid-template-columns: auto 1fr auto; }
+  .share-row .share-actions { grid-column: 1 / -1; }
+}
+.small { font-size: var(--fs-small, 13px); }
+
+.share-page { min-height: 100dvh; display: flex; align-items: flex-start; justify-content: center; padding: clamp(16px, 6vh, 64px) 16px; background: var(--ground); color: var(--text); }
+.share-card { width: min(760px, 100%); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.share-brand { display: flex; gap: 8px; align-items: center; font-weight: 650; color: var(--muted); }
+.share-card h1 { font-size: 20px; margin: 0; }
+.share-file { display: flex; gap: 12px; align-items: flex-start; }
+.share-file .share-icon { padding-top: 2px; }
+.share-name { overflow-wrap: anywhere; }
+.share-pass { display: flex; gap: 8px; }
+.share-pass .input { flex: 1; min-width: 0; }
+.share-once { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--pill-warning-bg); color: var(--pill-warning-ink); }
+.share-out:empty { display: none; }
+.share-out { border-top: 1px solid var(--rule); padding-top: 14px; }
+.share-code { margin: 0; padding: 14px; border-radius: 10px; background: var(--raised); overflow: auto; max-height: 70vh; font-family: var(--mono); font-size: 13px; line-height: 1.5; white-space: pre; tab-size: 4; }
+.share-img, .share-media { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto; border-radius: 8px; }
+.share-media { width: 100%; }
+audio.share-media { height: 54px; }
+.share-problem { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.share-problem .icon { color: var(--warning, #b45309); }
+.share-foot { display: flex; gap: 6px; align-items: center; margin: 0; }
+
+/* ---- audio, video and PDF previews ---- */
+.preview-video { max-width: 100%; max-height: 100%; background: #000; border-radius: 8px; box-shadow: var(--shadow-card); }
+.preview-audio-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px; border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-card); width: min(520px, 100%); color: var(--muted); }
+.preview-audio-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; text-align: center; }
+.preview-audio { width: 100%; }
+.pdf-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pdf-tools { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+.pdf-find { width: min(220px, 40vw); height: 30px; font-size: 13px; }
+.pdf-stage { flex: 1; position: relative; min-height: 0; }
+.pdf-container { position: absolute; inset: 0; overflow: auto; outline: none; }
+.pdf-container .pdfViewer .page { box-shadow: var(--shadow-card); border: 0; margin: 12px auto; }

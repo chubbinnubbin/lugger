@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0 - 2026-12-23
+Share links, and previews for audio, video and PDF.
+
+### New
+- Share links: send one file, clip, snippet or note to someone without an account. Share link… is in a file's ⋯ menu, the selection bar (one file), the preview, a clip's link button, and the More menu in Code and Notes. Choose how long it works (1 hour to 30 days), how many times it can be opened (no limit, once, 5 or 10) and an optional password. The browser decrypts the item and encrypts a copy under a fresh key that only the link carries, after the `#` (browsers never send that part), so the server still can't read it. With a password, the key also needs PBKDF2-600k of it. The person opening it sees a small page at `/s/<id>` with Show/Play or Download; text and pictures show in the page, large files stream to disk in Chrome and Edge.
+- Settings › Shared links lists your links with downloads, expiry and size; Copy link again, or Cancel it (it stops opening at once). Also in search: "Shared links".
+- Previews for audio and video (what the browser can play, up to 1 GiB) and PDF (PDF.js 6, loaded only when needed: pages draw as you scroll, text can be selected and found, zoom and fit width).
+
+### Changed
+- CSP adds `media-src 'self' blob:` so decrypted audio and video can play.
+- Share copies count toward the owner's storage until the link expires or is used up; they're deleted within the hour after (a used-up link keeps its copy 6 hours so a download already running can finish).
+
+### Server
+- New table `shares` (migration 0005). Owner endpoints `POST/GET /api/shares`, `PUT /api/shares/{id}/chunks/{n}`, `POST /api/shares/{id}/complete`, `DELETE /api/shares/{id}` need the unlocked vault and refuse API tokens. Public endpoints `GET /s/{id}`, `GET /assets/…`, `GET /api/s/{id}`, `POST /api/s/{id}/open` (counts a download, needs `X-Requested-With: fetch`, returns a 6-hour ticket) and `GET /api/s/{id}/chunks/{n}?t=` still need the proxy secret and are rate-limited per client IP. Share and item ids are one namespace.
+- `deploy/compose.yaml`: new `lugger-share` router (`/s/`, `/api/s/`, `/assets/`) without the SSO middleware. **Upgrading: copy the new compose.yaml into the stack**, or share links will ask visitors to sign in.
+
 ## 0.6.0 - 2026-12-22
 Find anything, look inside files, and take folders home as a ZIP.
 

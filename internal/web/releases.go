@@ -20,6 +20,18 @@ type Release struct {
 
 // Releases are the release notes, newest first.
 var Releases = []Release{
+	{Version: "0.7.0", Date: "2026-12-23", Summary: "Send a file, clip, snippet or note to anyone with a link, and play audio and video or read PDFs right in Files.",
+		Added: []string{
+			"Share links: pick Share link… on a file, clip, snippet or note to get a link anyone can open, no account needed. It stays end-to-end encrypted: the key is part of the link, so the server still can't read it.",
+			"Choose how long a link works (an hour up to 30 days), how many times it can be opened (once, a few times or no limit), and add a password if you like.",
+			"Settings › Shared links shows every link you've made, how often it was opened and when it runs out. Copy it again, or cancel it so it stops working straight away.",
+			"Audio and video files play in the preview (whatever your browser can play).",
+			"PDFs open in the preview: scroll through the pages, find words, select and copy text, zoom in and out.",
+		},
+		Changed: []string{
+			"A shared copy counts toward your storage until its link expires or is used up, then it's deleted.",
+		},
+	},
 	{Version: "0.6.0", Date: "2026-12-22", Summary: "Find anything with one search, look inside files without downloading them, and take whole folders home as a ZIP.",
 		Added: []string{
 			"Search everything: press Ctrl+K (⌘K on a Mac) or the Search button at the top. It finds clips, snippets, notes, files and folders, and words inside your notes, snippets and text clips. Press Enter to copy a clip, open a snippet or note, look at a file or open a folder.",

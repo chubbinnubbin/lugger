@@ -1,6 +1,7 @@
 // Files: drop files in on one computer, download them on another. Encrypted in 4 MiB chunks.
 import * as api from '../api';
 import { agoEl, bytes, confirmDialog, deviceName, errorText, h, icon, iconBtn, menu, promptDialog, saveBlob, toast, usageBar, type MenuItem } from '../ui';
+import { shareDialog } from '../sharing';
 import { openPreview } from '../preview';
 import { uniquePath, writeZip, zipSegment, type ZipEntry } from '../zip';
 import type { View } from './view';
@@ -290,11 +291,12 @@ export default function filesView(): View {
   const selDownload = h('button.btn.sm', { type: 'button', 'aria-label': 'Download' }, icon('download'), h('span', 'Download'));
   const selMove = h('button.btn.sm', { type: 'button', 'aria-label': 'Move to…' }, icon('move'), h('span', 'Move to…'));
   const selRename = h('button.btn.sm', { type: 'button', 'aria-label': 'Rename' }, icon('edit'), h('span', 'Rename'));
+  const selShare = h('button.btn.sm', { type: 'button', 'aria-label': 'Share link' }, icon('link'), h('span', 'Share link'));
   const selDelete = h('button.btn.sm.danger', { type: 'button', 'aria-label': 'Delete' }, icon('trash'), h('span', 'Delete'));
   const selBar = h('div.sel-bar', { role: 'toolbar', 'aria-label': 'Selected items', hidden: true },
     iconBtn('x', 'Clear selection (Esc)', () => { selected.clear(); render(); }),
     h('span.sel-label', selCount, selSize),
-    h('div.sel-actions', selDownload, selMove, selRename, selDelete));
+    h('div.sel-actions', selDownload, selShare, selMove, selRename, selDelete));
   const el = h('div.view.files-view', drop, usage, uploadsHost,
     h('section.card.table-card', h('div.table-head', crumbs, tools, count, selBar), h('div.table-scroll', table), emptyFolder, emptyEl));
 
@@ -474,6 +476,7 @@ export default function filesView(): View {
     selDownload.querySelector('span')!.textContent = nd || nf > 1 ? 'Download ZIP' : 'Download';
     selDownload.dataset.tip = nd || nf > 1 ? 'One ZIP with everything selected, folders included' : '';
     selRename.hidden = n !== 1;
+    selShare.hidden = !(n === 1 && nf === 1);
   }
 
   async function moveMany(refs: Ref[], dest: string) {
@@ -501,6 +504,8 @@ export default function filesView(): View {
     selDownload.disabled = true;
     try { await downloadZip(dirs, files, name); } finally { selDownload.disabled = false; }
   });
+
+  selShare.addEventListener('click', () => { const f = picked().files[0]; if (f) shareDialog(f); });
 
   selRename.addEventListener('click', async () => {
     const [r] = selectedRefs();
@@ -613,6 +618,7 @@ export default function filesView(): View {
       const mv = iconBtn('move', 'Move to folder', () => pickFolder(mv, it.folder || '', [], (dest) => moveTo('file', it.id, dest)), 'row-move');
       const more = iconBtn('more', 'File actions', () => menu(more, [
         { label: 'Preview', icon: 'eye', run: () => openPreview(it, files, openInCode) },
+        { label: 'Share link…', icon: 'link', run: () => shareDialog(it) },
         { label: 'Rename', icon: 'edit', run: () => renameFile(it) },
         { label: 'Move to…', icon: 'move', run: () => pickFolder(more, it.folder || '', [], (dest) => moveTo('file', it.id, dest)) },
         { label: 'Delete', icon: 'trash', danger: true, run: () => del(it) },

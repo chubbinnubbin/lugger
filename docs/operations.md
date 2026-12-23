@@ -23,6 +23,12 @@ reachable without sign-in: iOS fetches them without the SSO cookie. `deploy/comp
 service-worker paths) past the SSO middleware. An installed iPhone app keeps its own cookies and storage, so sign in
 and unlock once inside it.
 
+## Share links
+Share links (`/s/<id>`, `/api/s/…`, and the page's `/assets/`) must be reachable without sign-in: the person opening
+one has no account. `deploy/compose.yaml` has a `lugger-share` router for them that keeps the `lugger-proxy`
+middleware (the proxy secret) but not Authentik. When upgrading from 0.6 or older, copy the new `compose.yaml` into the
+stack and `docker compose up -d`. Check from a private window: a link should open the Lugger share page, not Authentik.
+
 ## Roll back
 Set `LUGGER_VERSION` in `.env` to the previous version (its image is still loaded) and `docker compose up -d`.
 Migrations only add; an older version runs on a newer database unless the release notes say otherwise.
@@ -44,7 +50,8 @@ Items whose blobs are newer than the backup simply won't be listed; blob folders
 
 ## Browser test (before each release)
 Playwright drives setup, live sync between two "computers", language detection, syntax errors, YAML→JSON,
-autosave, a 9 MB file round trip and lock/unlock in Chromium, Firefox and WebKit. See `web/e2e/README.md`.
+autosave, a 9 MB file round trip and lock/unlock in Chromium, Firefox and WebKit; also search, previews (PDF,
+audio, video), ZIP, and share links opened by a visitor with no account. See `web/e2e/README.md`.
 
 ## Troubleshooting
 | Symptom | Cause |

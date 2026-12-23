@@ -1,5 +1,6 @@
 // Code: a VS Code editor with language detection, syntax errors and plugins.
 import * as api from '../api';
+import { shareDialog } from '../sharing';
 import { check, checkedLanguages } from '../checks';
 import { Doc, STATE_LABEL, type SaveState } from '../doc';
 import { detect, extFor, langFromName, langName, LANGUAGES } from '../lang';
@@ -226,6 +227,7 @@ export default function codeView(): View {
       { label: prefs.wordWrap ? 'Word wrap: on' : 'Word wrap: off', icon: 'wrap', run: () => editor.updateOptions({ wordWrap: editor.getRawOptions().wordWrap === 'on' ? 'off' : 'on' }) },
       { label: 'Download', icon: 'download', run: () => saveBlob(new Blob([model.getValue()], { type: 'text/plain' }), fileName()) },
       ...(it ? [
+        { label: 'Share link…', icon: 'link', hint: 'Last saved version', run: () => shareDialog(it) },
         { label: it.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', run: () => api.pin(it, !it.pinned).catch((e) => toast(errorText(e), 'error')) },
         { label: 'Delete snippet', icon: 'trash', danger: true, run: () => del(it) },
       ] : []),

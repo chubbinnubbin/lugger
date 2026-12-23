@@ -40,13 +40,15 @@ type Server struct {
 	Built   string
 	started time.Time
 
-	static    fs.FS
-	gzMu      sync.Mutex
-	gzCache   map[string][]byte // embedded asset path -> gzip bytes (fixed set, so bounded)
-	userLimit *limiter
-	anonLimit *limiter
-	itemLocks sync.Map // item id -> *sync.Mutex, serialises body replacement
-	limits    atomic.Pointer[Limits]
+	static     fs.FS
+	gzMu       sync.Mutex
+	gzCache    map[string][]byte // embedded asset path -> gzip bytes (fixed set, so bounded)
+	userLimit  *limiter
+	anonLimit  *limiter
+	itemLocks  sync.Map // item id -> *sync.Mutex, serialises body replacement
+	tickets    sync.Map // share download ticket -> shareTicket
+	shareLimit *limiter
+	limits     atomic.Pointer[Limits]
 }
 
 // New builds a Server.
@@ -59,8 +61,9 @@ func New(cfg *config.Config, st *store.Store, bl *blobs.Store, log *slog.Logger,
 		cfg: cfg, store: st, blobs: bl, hub: NewHub(), log: log, level: level,
 		Version: version, Commit: commit, Built: built, started: time.Now(),
 		static: sub, gzCache: map[string][]byte{},
-		userLimit: newLimiter(40, 400), // chunked uploads and downloads run several requests at once
-		anonLimit: newLimiter(2, 20),
+		userLimit:  newLimiter(40, 400), // chunked uploads and downloads run several requests at once
+		anonLimit:  newLimiter(2, 20),
+		shareLimit: newLimiter(30, 300), // per visitor address; a big file is many chunk requests
 	}, nil
 }
 
@@ -81,6 +84,13 @@ func (s *Server) Handler() http.Handler {
 		"/icon-512.png", "/icon-maskable-512.png", "/icon-monochrome-512.png", "/icon.svg", "/screenshots/{name}"} {
 		mux.HandleFunc("GET "+p, s.serveInstallFile)
 	}
+
+	// Share links: anyone with the link (still through the proxy, rate-limited per address).
+	mux.HandleFunc("GET /s/{id}", s.proxied(s.sharePage))
+	mux.HandleFunc("GET /assets/", s.proxied(s.publicAsset))
+	mux.HandleFunc("GET /api/s/{id}", s.proxied(s.getPublicShare))
+	mux.HandleFunc("POST /api/s/{id}/open", s.proxied(s.openShare))
+	mux.HandleFunc("GET /api/s/{id}/chunks/{n}", s.proxied(s.getPublicChunk))
 
 	// Signed in (proxy secret + user header).
 	api := http.NewServeMux()
@@ -116,6 +126,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/tokens/{id}/rotate", s.vaulted(s.rotateToken))
 	api.HandleFunc("DELETE /api/tokens/{id}", s.vaulted(s.revokeToken))
 	api.HandleFunc("GET /api/token", s.vaulted(s.tokenInfo))
+	api.HandleFunc("GET /api/shares", s.vaulted(s.listShares))
+	api.HandleFunc("POST /api/shares", s.vaulted(s.createShare))
+	api.HandleFunc("PUT /api/shares/{id}/chunks/{n}", s.vaulted(s.putShareChunk))
+	api.HandleFunc("POST /api/shares/{id}/complete", s.vaulted(s.completeShare))
+	api.HandleFunc("DELETE /api/shares/{id}", s.vaulted(s.deleteShare))
 	api.HandleFunc("GET /{path...}", s.serveStatic)
 	mux.Handle("/", s.signedIn(api))
 
@@ -142,7 +157,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 // CSP: Monaco injects <style> elements, so styles need 'unsafe-inline' (see SECURITY-REVIEW.md).
 // Tree-sitter's syntax checker is WebAssembly, so scripts need 'wasm-unsafe-eval' (not 'unsafe-eval').
 const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
-	"img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; " +
+	"img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
 
 func (s *Server) headers(next http.Handler) http.Handler {
@@ -328,6 +343,11 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 		s.serveIndex(w, r)
 		return
 	}
+	s.serveFile(w, r, p)
+}
+
+// serveFile sends one built file, gzipped when that helps.
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p string) {
 	b, err := fs.ReadFile(s.static, p)
 	if err != nil {
 		http.NotFound(w, r)

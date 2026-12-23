@@ -1,5 +1,6 @@
 // Notes: a quiet notepad for long text, with Markdown preview. Autosaves, encrypted.
 import * as api from '../api';
+import { shareDialog } from '../sharing';
 import { Doc, STATE_LABEL, type SaveState } from '../doc';
 import { renderMarkdown, toggleTask } from '../markdown';
 import { onPrefs, prefs, setPref } from '../prefs';
@@ -120,6 +121,7 @@ export default function notesView(): View {
       { label: 'Download as Markdown', icon: 'download', run: () => saveBlob(new Blob([ta.value], { type: 'text/markdown' }), `${(titleOf(ta.value) || 'note').replace(/[\\/:*?"<>|]+/g, '-')}.md`) },
       { label: 'Open in Code', icon: 'code', run: async () => { (await import('./code')).openNew(ta.value, `${(titleOf(ta.value) || 'note').replace(/[\\/:*?"<>|]+/g, '-')}.md`); location.hash = '#code'; } },
       ...(it ? [
+        { label: 'Share link…', icon: 'link', hint: 'Last saved version', run: () => shareDialog(it) },
         { label: it.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', run: () => api.pin(it, !it.pinned).catch((e) => toast(errorText(e), 'error')) },
         { label: 'Delete note', icon: 'trash', danger: true, run: () => del(it) },
       ] : []),

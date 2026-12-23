@@ -1,17 +1,22 @@
 // Settings: appearance, this computer, plugins, security and (for admins) About.
 import * as api from '../api';
+import { sharesPanel } from '../sharing';
 import { forgetKeys, makeTokenMaterial, newTokenId, rememberKeys, rewrap, unlockWithPassphrase, recoveryText } from '../crypto';
 import { allPlugins, isEnabled, setEnabled } from '../plugins/index';
 import { EDITOR_THEMES, PALETTES, SKINS, prefs, setPref, type ThemeMode } from '../prefs';
 import { agoEl, bytes, confirmDialog, copyText, deviceName, dialog, errorText, fullTime, h, icon, meter, toast, usageBar } from '../ui';
 import type { View } from './view';
 
-type Section = 'appearance' | 'computer' | 'plugins' | 'security' | 'tokens' | 'storage' | 'about';
+type Section = 'appearance' | 'computer' | 'plugins' | 'security' | 'tokens' | 'shares' | 'storage' | 'about';
+
+let wanted: Section | null = null;
+/** Makes Settings open on a section the next time it shows (the palette uses it). */
+export const openSection = (s: Section) => { wanted = s; };
 
 export default function settingsView(): View {
   const me = api.meInfo();
   const tabs: [Section, string, string][] = [
-    ['computer', 'Profile', 'user'], ['appearance', 'Appearance', 'sun'], ['plugins', 'Plugins', 'wrap'], ['security', 'Security', 'lock'], ['tokens', 'API tokens', 'key'],
+    ['computer', 'Profile', 'user'], ['appearance', 'Appearance', 'sun'], ['plugins', 'Plugins', 'wrap'], ['security', 'Security', 'lock'], ['tokens', 'API tokens', 'key'], ['shares', 'Shared links', 'link'],
     ...(me.admin ? [['storage', 'Storage', 'file'] as [Section, string, string], ['about', 'About', 'info'] as [Section, string, string]] : []),
   ];
   const body = h('div.settings-body');
@@ -22,7 +27,7 @@ export default function settingsView(): View {
   function show(s: Section) {
     section = s;
     nav.replaceChildren(...tabs.map(([id, label, ic]) => h('button.settings-tab', { type: 'button', 'aria-current': id === s ? 'true' : 'false', on: { click: () => show(id) } }, icon(ic), label)));
-    body.replaceChildren(({ appearance, computer, plugins, security, tokens, storage, about } as Record<Section, () => Node>)[s]());
+    body.replaceChildren(({ appearance, computer, plugins, security, tokens, shares: sharesPanel, storage, about } as Record<Section, () => Node>)[s]());
   }
 
   const group = (title: string, desc: string, ...rows: Node[]) => h('section.card.settings-group', h('h2', title), desc ? h('p.muted', desc) : null, ...rows);
@@ -447,8 +452,9 @@ lugger api cat <id>`), h('p.muted', `${active.length} active of 50 allowed. The 
     return s;
   }
 
-  show(section);
-  return { title: 'Settings', el, show: () => show(section) };
+  show(wanted || section);
+  wanted = null;
+  return { title: 'Settings', el, show: () => { show(wanted || section); wanted = null; } };
 }
 
 function dur(s: number) {

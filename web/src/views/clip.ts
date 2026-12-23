@@ -1,5 +1,6 @@
 // Clipboard: paste text or a screenshot on one computer, copy it on the other.
 import * as api from '../api';
+import { shareDialog } from '../sharing';
 import { agoEl, bytes, confirmDialog, copyImage, copyText, deviceName, errorText, h, icon, iconBtn, modKey, saveBlob, toast, btn } from '../ui';
 import type { View } from './view';
 
@@ -189,6 +190,7 @@ export default function clipView(): View {
       actions.append(copy,
         btn('Open in Code', () => openInCode(it), { icon: 'code', cls: 'sm' }),
         h('span.spacer'),
+        iconBtn('link', 'Share link', () => shareDialog(it)),
         iconBtn('pin', it.pinned ? 'Unpin' : 'Pin (pinned items stay when you clear)', () => api.pin(it, !it.pinned).catch((e) => toast(errorText(e), 'error')), it.pinned ? 'on' : ''),
         iconBtn('trash', 'Delete', () => del(it)));
     } else {
@@ -206,6 +208,7 @@ export default function clipView(): View {
       actions.append(copy,
         btn('Download', async () => saveBlob(await blobP, it.meta.name || 'image.png'), { icon: 'download', cls: 'sm' }),
         h('span.spacer'),
+        iconBtn('link', 'Share link', () => shareDialog(it)),
         iconBtn('pin', it.pinned ? 'Unpin' : 'Pin (pinned items stay when you clear)', () => api.pin(it, !it.pinned).catch((e) => toast(errorText(e), 'error')), it.pinned ? 'on' : ''),
         iconBtn('trash', 'Delete', () => del(it)));
     }

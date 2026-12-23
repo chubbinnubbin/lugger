@@ -16,7 +16,8 @@ so the server, its database and its backups only ever hold ciphertext.
 | **Code** | Monaco, the editor inside VS Code. Language from the file name (`deploy.yml`) or detected by VS Code's own model; syntax errors flagged for Python, Go, Bash, Rust, Java, C, C++, C#, PHP, Ruby, Lua, YAML, XML, JSON, JavaScript, TypeScript and CSS. Autosaves, and resolves edits made on two computers at once. |
 | **Plugins** | 33 built-in text tools: YAML↔JSON, CSV↔JSON, format/minify JSON and XML, JWT decode, Base64, URL and HTML encoding, hashes, timestamps, sort/dedupe lines, case changes. From the Transform menu, right-click, or `Ctrl+Shift+P`. Add your own with one TypeScript file. |
 | **Notes** | A notepad for long text with Markdown preview; tick `- [ ]` task boxes right in the preview. |
-| **Files** | Drag and drop, encrypted 4 MiB chunks, up to 10 GiB a file (configurable), streamed to disk in Chromium browsers. Folders: make, rename, nest, move (drag onto a folder or the path), delete; search looks in every folder. Preview pictures, text, code and Markdown without downloading (click the name); download folders or a selection as one ZIP. |
+| **Files** | Drag and drop, encrypted 4 MiB chunks, up to 10 GiB a file (configurable), streamed to disk in Chromium browsers. Folders: make, rename, nest, move (drag onto a folder or the path), delete; search looks in every folder. Preview pictures, text, code, Markdown, audio, video and PDF without downloading (click the name); download folders or a selection as one ZIP. |
+| **Share links** | Send one file, clip, snippet or note to someone without an account: a link that works for 1 hour to 30 days, once or a set number of times, optionally with a password. Still end-to-end encrypted: the key is in the link's `#` part, which never reaches the server. Cancel any link in Settings › Shared links. |
 | **Search** | `Ctrl/⌘+K` finds anything: clips, snippets, notes (inside them too), files and folders, plus commands like New note or a change of look. Enter copies a clip, opens a snippet or note, previews a file. Decrypted in the browser; press `?` for every shortcut. |
 | **API and CLI** | Tokens you can create, scope, rotate and revoke. The same binary is a CLI: `lugger api clip "hi"`, `lugger api upload report.pdf`, `lugger api cat <id>`, still end-to-end encrypted. |
 | **People** | Each SSO user gets their own encrypted space and profile; their look follows them between computers. Admins set storage limits per person and in total. |
@@ -79,7 +80,7 @@ For local development: `make dev` serves it at http://127.0.0.1:8099 signed in a
   secret. See [docs/api.md](docs/api.md).
 
 What the server can see: who you are (from SSO), how many items of each kind you have, their sizes
-and timestamps, and which folder each file is in (folder names are encrypted). Details in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+and timestamps, and which folder each file is in (folder names are encrypted). For share links: their size, expiry, download limit and count, whether they have a password, and the IP addresses that open them (in the rate limiter, not stored). Details in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
 
 ## Repo layout
 
