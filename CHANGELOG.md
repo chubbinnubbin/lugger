@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 - Unreleased
+## 0.6.0 - 2026-12-22
 Find anything, look inside files, and take folders home as a ZIP.
 
 ### New

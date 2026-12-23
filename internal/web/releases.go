@@ -20,7 +20,7 @@ type Release struct {
 
 // Releases are the release notes, newest first.
 var Releases = []Release{
-	{Version: "0.6.0", Date: "Unreleased", Summary: "Find anything with one search, look inside files without downloading them, and take whole folders home as a ZIP.",
+	{Version: "0.6.0", Date: "2026-12-22", Summary: "Find anything with one search, look inside files without downloading them, and take whole folders home as a ZIP.",
 		Added: []string{
 			"Search everything: press Ctrl+K (⌘K on a Mac) or the Search button at the top. It finds clips, snippets, notes, files and folders, and words inside your notes, snippets and text clips. Press Enter to copy a clip, open a snippet or note, look at a file or open a folder.",
 			"The search box also runs commands: go to a section, start a new snippet or note, upload files, switch between light and dark, change the look, or lock Lugger.",
